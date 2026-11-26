@@ -1,24 +1,8 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import {
-  BadgePercent,
-  Cake,
-  CalendarClock,
-  CreditCard,
-  Download,
-  Gem,
-  HandCoins,
-  Heart,
-  IdCard,
-  IndianRupee,
-  MailCheck,
-  Receipt,
-  ReceiptText,
-  ShoppingBag,
-  XCircle,
-} from "lucide-react";
+import { ReactNode, useState } from "react";
+import { BadgePercent, Cake, Download, HandCoins, Heart, IdCard, MailCheck, Receipt, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -76,22 +60,20 @@ export function CustomerView() {
         backHref="/customers"
         title={c.name}
         description={
-          <span className="flex flex-wrap items-center gap-2">
-            {mobile(c.mobile)}
+          <span className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <span className="tabular text-foreground">{mobile(c.mobile)}</span>
             {c.acquiredViaInfluencer ? (
-              <Badge tone="gold">
-                Came via{" "}
-                <Link href={`/partners/${c.acquiredViaInfluencer.id}`} className="ml-1 underline">
+              <span>
+                Came through{" "}
+                <Link href={`/partners/${c.acquiredViaInfluencer.id}`} className="text-foreground underline-offset-4 hover:underline">
                   {c.acquiredViaInfluencer.name}
                 </Link>
-              </Badge>
+              </span>
             ) : (
-              <Badge>{sourceLabel(c.source)}</Badge>
+              <span>{sourceLabel(c.source)}</span>
             )}
             {c.tags.map((t) => (
-              <Badge key={t} tone="info">
-                {t}
-              </Badge>
+              <Badge key={t}>{t}</Badge>
             ))}
           </span>
         }
@@ -111,29 +93,32 @@ export function CustomerView() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat icon={IndianRupee} label="Lifetime spend" value={inrShort(stats.totalSpend)} accent />
-        <Stat icon={ShoppingBag} label="Purchases" value={stats.purchaseCount} />
-        <Stat icon={ReceiptText} label="Average bill" value={inrShort(stats.averageBill)} />
+      <div className="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
+        <Stat label="Lifetime spend" value={inrShort(stats.totalSpend)} accent />
         <Stat
-          icon={CalendarClock}
+          label="Purchases"
+          value={stats.purchaseCount}
+          sub={stats.purchaseCount > 1 ? `Average ${inrShort(stats.averageBill)}` : undefined}
+        />
+        <Stat
           label="Last purchase"
-          value={date(stats.lastPurchaseAt)}
-          sub={stats.firstPurchaseAt ? `Customer since ${date(stats.firstPurchaseAt)}` : undefined}
+          value={stats.lastPurchaseAt ? date(stats.lastPurchaseAt) : "Not yet"}
+          sub={stats.firstPurchaseAt && stats.purchaseCount > 1 ? `First on ${date(stats.firstPurchaseAt)}` : undefined}
         />
-        {FULL_BILLING && <Stat icon={Gem} label="Pieces bought" value={stats.piecesBought} />}
-        <Stat
-          icon={BadgePercent}
-          label="Offer discounts received"
-          value={inrShort(stats.discountReceived)}
-          sub={plural(redemptions.filter((r) => r.status === "ACTIVE").length, "offer") + " used"}
-        />
-        {FULL_BILLING && <Stat icon={CreditCard} label="Usually pays by" value={paymentLabel(stats.usualPaymentMode)} />}
-        {FULL_BILLING && <Stat icon={XCircle} label="Cancelled bills" value={stats.cancelledBills} />}
+        {stats.discountReceived > 0 && (
+          <Stat
+            label="Partner discounts"
+            value={inrShort(stats.discountReceived)}
+            sub={plural(redemptions.filter((r) => r.status === "ACTIVE").length, "offer") + " used"}
+          />
+        )}
+        {FULL_BILLING && <Stat label="Pieces bought" value={stats.piecesBought} />}
+        {FULL_BILLING && <Stat label="Usually pays by" value={paymentLabel(stats.usualPaymentMode)} />}
+        {FULL_BILLING && stats.cancelledBills > 0 && <Stat label="Cancelled bills" value={stats.cancelledBills} />}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+      <div className="mt-12 grid gap-x-12 gap-y-12 lg:grid-cols-3">
+        <div className="space-y-12 lg:col-span-2">
           {!can("bills.view") ? (
             <Card title={FULL_BILLING ? "Bills" : "Sales"} icon={Receipt}>
               <p className="text-sm text-muted-foreground">Your role can&apos;t view {FULL_BILLING ? "bills" : "sales"}.</p>
@@ -155,14 +140,13 @@ export function CustomerView() {
                     <Th className={HIDE_BELOW.sm}>Partner</Th>
                     <Th className="text-right">Discount</Th>
                     <Th className={HIDE_BELOW.md}>Date</Th>
-                    <Th className={HIDE_BELOW.sm}>Status</Th>
                   </tr>
                 </thead>
                 <tbody>
                   {redemptions.map((r) => (
                     <tr key={r.id}>
                       <Td>
-                        <Link href={`/campaigns/${r.campaignId}`} className="hover:text-primary">
+                        <Link href={`/campaigns/${r.campaignId}`} className="hover:text-primary hover:underline">
                           {r.campaign.name}
                         </Link>
                         <div className="mt-0.5 text-xs text-muted-foreground sm:hidden">
@@ -170,22 +154,19 @@ export function CustomerView() {
                         </div>
                       </Td>
                       <Td className={HIDE_BELOW.sm}>
-                        <Link href={`/partners/${r.influencerId}`} className="hover:text-primary">
+                        <Link href={`/partners/${r.influencerId}`} className="hover:text-primary hover:underline">
                           {r.influencer.name}
                         </Link>
                       </Td>
                       <Td className="tabular text-right whitespace-nowrap">
-                        {inr(r.discountAmount)}
+                        <span className={cn(r.status !== "ACTIVE" && "text-muted-foreground line-through")}>{inr(r.discountAmount)}</span>
                         {r.status !== "ACTIVE" && (
-                          <div className="mt-1 sm:hidden">
+                          <div className="mt-1">
                             <StatusBadge status={r.status} />
                           </div>
                         )}
                       </Td>
                       <Td className={cn(HIDE_BELOW.md, "whitespace-nowrap text-muted-foreground")}>{date(r.createdAt)}</Td>
-                      <Td className={HIDE_BELOW.sm}>
-                        <StatusBadge status={r.status} />
-                      </Td>
                     </tr>
                   ))}
                 </tbody>
@@ -194,18 +175,20 @@ export function CustomerView() {
           </Card>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-10">
           <ContactsCard customerId={c.id} contacts={data.contacts} editable={can("customers.edit")} />
           <ConsentCard customer={c} history={data.consentHistory} />
 
           <Card title="Profile" icon={IdCard}>
             <DefinitionList
-              items={[
-                ["Gender", c.gender ? titleCase(c.gender) : null],
-                ["City", [c.city, c.pincode].filter(Boolean).join(" ") || null],
-                ["PAN", c.panNumber && <SecretValue value={c.panNumber} kind="pan" />],
-                ["Added", date(c.createdAt)],
-              ]}
+              items={(
+                [
+                  ["Gender", c.gender ? titleCase(c.gender) : null],
+                  ["City", [c.city, c.pincode].filter(Boolean).join(" ") || null],
+                  ["PAN", c.panNumber && <SecretValue value={c.panNumber} kind="pan" />],
+                  ["Added", date(c.createdAt)],
+                ] as [string, ReactNode][]
+              ).filter(([, v]) => !!v)}
             />
             {(c.dateOfBirth || c.anniversaryDate) && (
               <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
@@ -225,25 +208,25 @@ export function CustomerView() {
             {c.notes && <p className="mt-4 border-t border-border pt-4 text-sm whitespace-pre-line text-muted-foreground">{c.notes}</p>}
           </Card>
 
-          <Card title="What they buy" icon={Gem}>
-            {stats.metalMix.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No purchases yet.</p>
-            ) : (
-              <ul className="space-y-3 text-sm">
-                {stats.metalMix.map((m) => (
-                  <li key={m.metalType} className="flex justify-between">
-                    <span>
-                      {titleCase(m.metalType)}{" "}
-                      <span className="text-muted-foreground">
-                        {plural(m.pieces, "piece")}, {grams(m.netWeight)}
+          {stats.metalMix.length > 0 && (
+            <Card title="What they buy">
+              {
+                <ul className="space-y-3 text-sm">
+                  {stats.metalMix.map((m) => (
+                    <li key={m.metalType} className="flex justify-between">
+                      <span>
+                        {titleCase(m.metalType)}{" "}
+                        <span className="text-muted-foreground">
+                          {plural(m.pieces, "piece")}, {grams(m.netWeight)}
+                        </span>
                       </span>
-                    </span>
-                    <span className="tabular font-medium">{inrShort(m.value)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+                      <span className="tabular font-medium">{inrShort(m.value)}</span>
+                    </li>
+                  ))}
+                </ul>
+              }
+            </Card>
+          )}
         </div>
       </div>
     </>
@@ -321,29 +304,29 @@ function CustomerSales({ customerId }: { customerId: string }) {
                 <Th className={HIDE_BELOW.sm}>Date</Th>
                 <Th className={HIDE_BELOW.md}>Partner</Th>
                 <Th className="text-right">Paid</Th>
-                <Th className={HIDE_BELOW.sm}>Status</Th>
               </tr>
             </thead>
             <tbody>
               {data.items.map((s) => (
                 <tr key={s.id}>
                   <Td>
-                    <div className="font-mono text-xs whitespace-nowrap">#{s.number}</div>
-                    {s.billReference && (
-                      <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">Bill {s.billReference}</div>
-                    )}
+                    <div className="tabular font-medium whitespace-nowrap">#{s.number}</div>
+                    {s.billReference && <div className="font-mono text-xs whitespace-nowrap text-muted-foreground">{s.billReference}</div>}
                     <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground sm:hidden">{date(s.createdAt)}</div>
                   </Td>
                   <Td className={cn(HIDE_BELOW.sm, "whitespace-nowrap text-muted-foreground")}>{date(s.createdAt)}</Td>
-                  <Td className={HIDE_BELOW.md}>
-                    <Badge tone="gold">{s.influencer?.name ?? s.code}</Badge>
-                  </Td>
-                  <Td className="tabular text-right font-medium whitespace-nowrap">
-                    {inr(s.finalAmount)}
-                    <div className="text-xs font-normal text-muted-foreground">of {inr(s.billAmount)}</div>
-                  </Td>
-                  <Td className={HIDE_BELOW.sm}>
-                    <StatusBadge status={s.status} />
+                  <Td className={HIDE_BELOW.md}>{s.influencer?.name ?? s.code}</Td>
+                  <Td className="tabular text-right whitespace-nowrap">
+                    <span className={cn("font-semibold", s.status === "CANCELLED" && "font-normal text-muted-foreground line-through")}>
+                      {inr(s.finalAmount)}
+                    </span>
+                    {s.status === "CANCELLED" ? (
+                      <div className="mt-1">
+                        <StatusBadge status={s.status} />
+                      </div>
+                    ) : (
+                      <div className="text-xs text-muted-foreground">of {inr(s.billAmount)}</div>
+                    )}
                   </Td>
                 </tr>
               ))}

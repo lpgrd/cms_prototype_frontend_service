@@ -50,6 +50,8 @@ export default function PayoutsPage() {
     queryFn: () => api.get<Paginated<Payout>>("/payouts", { ...list.apiParams, status: f.status, ...dateRangeParams(f.from, f.to) }),
     placeholderData: keepPreviousData,
   });
+  // TDS is no longer deducted (tax is handled outside the portal); its columns only appear for older payouts that had it.
+  const withTds = !!data?.items.some((p) => p.tdsAmount > 0);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["payouts"] });
     qc.invalidateQueries({ queryKey: ["influencer"] });
@@ -63,7 +65,7 @@ export default function PayoutsPage() {
 
   return (
     <>
-      <PageHeader title="Payouts" description="Partner points converted to cash. Requested → Approved → Paid." />
+      <PageHeader title="Payouts" description="Partner points turned into cash: requested, then approved, then paid." />
       <Card padded={false}>
         <FilterBar list={list} placeholder="Partner name or mobile">
           <SelectInput
@@ -114,10 +116,10 @@ export default function PayoutsPage() {
                   >
                     Points
                   </SortableTh>
-                  <Th className={cn(HIDE_BELOW.xl, "text-right")}>Gross</Th>
-                  <Th className={cn(HIDE_BELOW.xl, "text-right")}>TDS</Th>
+                  {withTds && <Th className={cn(HIDE_BELOW.xl, "text-right")}>Before TDS</Th>}
+                  {withTds && <Th className={cn(HIDE_BELOW.xl, "text-right")}>TDS</Th>}
                   <SortableTh column="amount" sort={list.sort} onSort={list.toggleSort} firstDir="DESC" className="text-right">
-                    Net payable
+                    Amount
                   </SortableTh>
                   <Th className={HIDE_BELOW.lg}>Pay to</Th>
                   <Th className={HIDE_BELOW.sm}>Status</Th>
@@ -128,7 +130,7 @@ export default function PayoutsPage() {
                 {data.items.map((p) => (
                   <tr key={p.id}>
                     <Td>
-                      <Link href={`/partners/${p.influencerId}`} className="font-medium hover:text-primary">
+                      <Link href={`/partners/${p.influencerId}`} className="font-medium hover:text-primary hover:underline">
                         {p.influencer?.name}
                       </Link>
                       <div className="mt-0.5 text-xs text-muted-foreground md:hidden">
@@ -138,18 +140,15 @@ export default function PayoutsPage() {
                         <StatusBadge status={p.status} />
                       </div>
                     </Td>
-                    <Td className={cn(HIDE_BELOW.md, "text-muted-foreground")}>{date(p.createdAt)}</Td>
+                    <Td className={cn(HIDE_BELOW.md, "whitespace-nowrap text-muted-foreground")}>{date(p.createdAt)}</Td>
                     <Td className={cn(HIDE_BELOW.lg, "tabular text-right")}>{number(p.points)}</Td>
-                    <Td className={cn(HIDE_BELOW.xl, "tabular text-right")}>{inr(p.grossAmount)}</Td>
-                    <Td className={cn(HIDE_BELOW.xl, "tabular text-right text-muted-foreground")}>
-                      {p.tdsAmount ? inr(p.tdsAmount) : "—"}
-                    </Td>
-                    <Td className="tabular text-right font-medium whitespace-nowrap">
-                      {inr(p.amount)}
-                      {p.tdsAmount > 0 && (
-                        <div className="text-xs font-normal text-muted-foreground xl:hidden">after {inr(p.tdsAmount)} TDS</div>
-                      )}
-                    </Td>
+                    {withTds && <Td className={cn(HIDE_BELOW.xl, "tabular text-right")}>{inr(p.grossAmount)}</Td>}
+                    {withTds && (
+                      <Td className={cn(HIDE_BELOW.xl, "tabular text-right text-muted-foreground")}>
+                        {p.tdsAmount ? inr(p.tdsAmount) : ""}
+                      </Td>
+                    )}
+                    <Td className="tabular text-right font-medium whitespace-nowrap">{inr(p.amount)}</Td>
                     <Td className={cn(HIDE_BELOW.lg, "text-xs text-muted-foreground")}>
                       {p.influencer?.upiId ? (
                         <SecretValue value={p.influencer.upiId} kind="upi" />

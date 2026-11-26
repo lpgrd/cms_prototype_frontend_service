@@ -73,15 +73,17 @@ export function LedgerTable({ endpoint }: { endpoint: string }) {
 
 export function PayoutsTable({ payouts, actions }: { payouts: Payout[]; actions?: (p: Payout) => React.ReactNode }) {
   if (!payouts.length) return <Empty icon={Wallet} title="No payouts yet" />;
+  // TDS columns only for older payouts that had it; the portal no longer deducts it.
+  const withTds = payouts.some((p) => p.tdsAmount > 0);
   return (
     <Table>
       <thead>
         <tr>
           <Th>Requested</Th>
           <Th className={clsx(HIDE_BELOW.sm, "text-right")}>Points</Th>
-          <Th className={clsx(HIDE_BELOW.lg, "text-right")}>Gross</Th>
-          <Th className={clsx(HIDE_BELOW.lg, "text-right")}>TDS</Th>
-          <Th className="text-right">Net paid</Th>
+          {withTds && <Th className={clsx(HIDE_BELOW.lg, "text-right")}>Before TDS</Th>}
+          {withTds && <Th className={clsx(HIDE_BELOW.lg, "text-right")}>TDS</Th>}
+          <Th className="text-right">Amount</Th>
           <Th>Status</Th>
           <Th className={HIDE_BELOW.md}>Details</Th>
           {actions && <Th />}
@@ -95,14 +97,13 @@ export function PayoutsTable({ payouts, actions }: { payouts: Payout[]; actions?
               <div className="mt-0.5 text-xs sm:hidden">{number(p.points)} pts</div>
             </Td>
             <Td className={clsx(HIDE_BELOW.sm, "tabular text-right")}>{number(p.points)}</Td>
-            <Td className={clsx(HIDE_BELOW.lg, "tabular text-right")}>{inr(p.grossAmount)}</Td>
-            <Td className={clsx(HIDE_BELOW.lg, "tabular text-right text-muted-foreground")}>
-              {p.tdsAmount ? `${inr(p.tdsAmount)} (${p.tdsRate}%)` : "—"}
-            </Td>
-            <Td className="tabular text-right font-medium whitespace-nowrap">
-              {inr(p.amount)}
-              {p.tdsAmount > 0 && <div className="text-xs font-normal text-muted-foreground lg:hidden">after {inr(p.tdsAmount)} TDS</div>}
-            </Td>
+            {withTds && <Td className={clsx(HIDE_BELOW.lg, "tabular text-right")}>{inr(p.grossAmount)}</Td>}
+            {withTds && (
+              <Td className={clsx(HIDE_BELOW.lg, "tabular text-right text-muted-foreground")}>
+                {p.tdsAmount ? `${inr(p.tdsAmount)} (${p.tdsRate}%)` : ""}
+              </Td>
+            )}
+            <Td className="tabular text-right font-medium whitespace-nowrap">{inr(p.amount)}</Td>
             <Td>
               <StatusBadge status={p.status} />
               {p.status === "REJECTED" && p.rejectionReason && (

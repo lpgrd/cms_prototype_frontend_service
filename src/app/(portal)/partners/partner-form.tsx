@@ -170,7 +170,7 @@ export function PartnerFormButton({ influencer }: { influencer?: Influencer }) {
           <Field label="UPI ID" error={err?.field("upiId")}>
             <Input placeholder="name@bank" {...register("upiId")} />
           </Field>
-          <Field label="PAN" error={err?.field("panNumber")} hint="Needed before paying out (TDS).">
+          <Field label="PAN" error={err?.field("panNumber")} hint="Optional, for your records.">
             <MaskedInput mask="pan" placeholder="ABCDE1234F" {...register("panNumber")} />
           </Field>
           <Field label="Account holder">

@@ -8,7 +8,41 @@ if (process.env.VERCEL && !process.env.API_URL) {
   );
 }
 
+// Content-Security-Policy: only this site's own scripts, styles, fonts (next/font self-hosts them) and API.
+// 'unsafe-inline' scripts are needed for Next's inline bootstrap without per-request nonces (which would turn off
+// static rendering). Production only: the dev server needs eval for fast refresh.
+const csp = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  // QR codes and 2FA images are data: URLs; the QR scanner draws camera frames to blob: URLs.
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
+  "frame-src 'none'",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
+const securityHeaders = [
+  ...(process.env.NODE_ENV === "production" ? [{ key: "Content-Security-Policy", value: csp }] : []),
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // The portal is never embedded in another site.
+  { key: "X-Frame-Options", value: "DENY" },
+  // Camera stays available to this site only: the partner-code QR scanner uses it.
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=()" },
+];
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   // Self-contained server bundle (.next/standalone) for the Docker image. Vercel (which sets VERCEL=1)
   // builds and serves Next.js its own way, so the standalone bundle is only produced elsewhere.
   output: process.env.VERCEL ? undefined : "standalone",

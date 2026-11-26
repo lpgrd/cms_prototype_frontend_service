@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 
-/** What this deployment can do without extra providers (SMS gateway, mail server). */
+/** What this deployment can do without extra providers (a mail server). */
 export interface AuthOptions {
   passwordResetByEmail: boolean;
-  smsOtp: boolean;
 }
 
 export function useAuthOptions() {

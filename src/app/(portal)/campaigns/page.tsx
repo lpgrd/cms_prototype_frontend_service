@@ -36,7 +36,7 @@ export default function CampaignsPage() {
     <>
       <PageHeader
         title="Campaigns"
-        description="Partner offers: each campaign gives every partner in it a unique QR code."
+        description="Offers run through partners. Each partner in a campaign gets their own QR code."
         actions={
           can("campaigns.manage") && (
             <Link href="/campaigns/new">
@@ -89,7 +89,7 @@ export default function CampaignsPage() {
                     Runs
                   </SortableTh>
                   <Th className={cn(HIDE_BELOW.xl, "text-right")}>Partners</Th>
-                  <Th className="text-right">Redemptions</Th>
+                  <Th className="text-right">Sales</Th>
                   <Th className={HIDE_BELOW.sm}>Status</Th>
                 </tr>
               </thead>
@@ -97,7 +97,7 @@ export default function CampaignsPage() {
                 {data.items.map((c) => (
                   <tr key={c.id}>
                     <Td>
-                      <Link href={`/campaigns/${c.id}`} className="font-medium hover:text-primary">
+                      <Link href={`/campaigns/${c.id}`} className="font-medium hover:text-primary hover:underline">
                         {c.name}
                       </Link>
                       <div className="mt-0.5 text-xs text-muted-foreground lg:hidden">{describeOffer(c)}</div>
@@ -109,7 +109,7 @@ export default function CampaignsPage() {
                       <div>{describeOffer(c)}</div>
                       <div className="text-xs text-muted-foreground">{describeReward(c)}</div>
                     </Td>
-                    <Td className={cn(HIDE_BELOW.md, "text-muted-foreground")}>
+                    <Td className={cn(HIDE_BELOW.md, "whitespace-nowrap text-muted-foreground")}>
                       {c.startsAt || c.endsAt
                         ? `${c.startsAt ? date(c.startsAt) : "Now"} – ${c.endsAt ? date(c.endsAt) : "open"}`
                         : "No time limit"}

@@ -1,19 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Coins,
-  History,
-  Hourglass,
-  KeyRound,
-  Landmark,
-  Megaphone,
-  QrCode,
-  SlidersHorizontal,
-  TrendingUp,
-  Users,
-  Wallet,
-} from "lucide-react";
+import { History, KeyRound, Landmark, Megaphone, QrCode, SlidersHorizontal, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -45,7 +33,7 @@ import {
 } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { date, inr, inrShort, mobile, number, partnerTypeLabel } from "@/lib/format";
+import { date, inrShort, mobile, number, partnerTypeLabel } from "@/lib/format";
 import type { InfluencerDetail } from "@/lib/types";
 import { useCan } from "@/providers/auth";
 import { PartnerFormButton } from "../partner-form";
@@ -90,17 +78,23 @@ export function InfluencerView() {
         backHref="/partners"
         title={
           <span className="flex flex-wrap items-center gap-3">
-            {inf.name} <Badge>{partnerTypeLabel(inf.type)}</Badge> <StatusBadge status={inf.status} />
+            {inf.name}
+            {inf.status !== "ACTIVE" && <StatusBadge status={inf.status} />}
           </span>
         }
-        description={[
-          inf.contactPerson && `Contact: ${inf.contactPerson}`,
-          mobile(inf.mobile),
-          inf.instagramHandle && `@${inf.instagramHandle}`,
-          inf.followerCount && `${number(inf.followerCount)} followers`,
-        ]
-          .filter(Boolean)
-          .join(", ")}
+        description={
+          <span className="flex flex-wrap gap-x-5 gap-y-1">
+            <span>{partnerTypeLabel(inf.type)}</span>
+            <span className="tabular text-foreground">{mobile(inf.mobile)}</span>
+            {inf.contactPerson && <span>Contact: {inf.contactPerson}</span>}
+            {inf.instagramHandle && (
+              <span>
+                @{inf.instagramHandle}
+                {inf.followerCount ? `, ${number(inf.followerCount)} followers` : ""}
+              </span>
+            )}
+          </span>
+        }
         actions={
           <>
             {can("influencers.manage") && <PartnerFormButton influencer={inf} />}
@@ -118,22 +112,18 @@ export function InfluencerView() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat icon={Coins} label="Points balance" value={number(inf.pointsBalance)} sub={`Worth ${inr(data.pointsValue)}`} accent />
-        <Stat icon={Hourglass} label="On hold" value={number(inf.pendingPoints)} sub="Payable after the return window" />
+      <div className="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
+        <Stat label="Points to pay" value={number(Math.round(inf.pointsBalance))} sub={`Worth ${inrShort(data.pointsValue)}`} accent />
+        {inf.pendingPoints > 0 && (
+          <Stat label="On hold" value={number(Math.round(inf.pendingPoints))} sub="Payable after the return window" />
+        )}
         <Stat
-          icon={Users}
           label="Customers brought"
           value={totals.customers}
-          sub={`${number(inf.lifetimePointsEarned)} points earned in total`}
+          sub={`${number(Math.round(inf.lifetimePointsEarned))} points earned in all`}
         />
-        <Stat icon={TrendingUp} label="Revenue driven" value={inrShort(totals.revenue)} />
+        <Stat label="Sales through them" value={inrShort(totals.revenue)} />
       </div>
-      {!inf.panNumber && inf.pointsBalance > 0 && (
-        <div className="mt-4">
-          <Alert tone="warning">Add this partner&apos;s PAN (Edit) before paying out. TDS is deducted against it.</Alert>
-        </div>
-      )}
       {inf.pointsBalance < 0 && (
         <div className="mt-4">
           <Alert tone="warning">
@@ -143,8 +133,8 @@ export function InfluencerView() {
         </div>
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+      <div className="mt-12 grid gap-x-12 gap-y-12 lg:grid-cols-3">
+        <div className="space-y-12 lg:col-span-2">
           <Card title="Campaigns & codes" icon={QrCode} padded={false}>
             {campaigns.length === 0 ? (
               <Empty icon={Megaphone} title="Not in any campaign" description="Add this partner to a campaign to generate their QR code." />
@@ -163,12 +153,14 @@ export function InfluencerView() {
                   {campaigns.map((c) => (
                     <tr key={c.id}>
                       <Td>
-                        <Link href={`/campaigns/${c.campaignId}`} className="font-medium hover:text-primary">
+                        <Link href={`/campaigns/${c.campaignId}`} className="font-medium hover:text-primary hover:underline">
                           {c.campaign.name}
                         </Link>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                          <StatusBadge status={c.campaign.effectiveStatus ?? c.campaign.status} />
-                          {!c.isActive && <Badge tone="danger">Code disabled</Badge>}
+                          {(c.campaign.effectiveStatus ?? c.campaign.status) !== "ACTIVE" && (
+                            <StatusBadge status={c.campaign.effectiveStatus ?? c.campaign.status} />
+                          )}
+                          {!c.isActive && <Badge tone="danger">Code turned off</Badge>}
                           {c.offer}
                         </div>
                         <div className="mt-1 font-mono text-xs sm:hidden">{c.code}</div>
@@ -197,7 +189,7 @@ export function InfluencerView() {
           </Card>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-10">
           <Card
             title="Partner login"
             icon={KeyRound}

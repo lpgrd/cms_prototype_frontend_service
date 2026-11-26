@@ -17,15 +17,12 @@ import {
   Modal,
   PageHeader,
   PageSkeleton,
-  Textarea,
 } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import type { Permission, PermissionGroup, Role } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { ADMIN, AREAS, levelOf, summarise, unplaced, withLevel } from "./access";
 import { useMe } from "@/providers/auth";
-
-const GROUP_HINTS: Record<string, string> = {
-  Dashboard: "Share the dashboard and choose which widgets this role sees. Widgets that aren't shared are never sent to their browser.",
-};
 
 export default function RolesPage() {
   const { data: me } = useMe();
@@ -41,8 +38,6 @@ export default function RolesPage() {
 
   if (roles.isLoading || catalog.isLoading) return <PageSkeleton />;
   if (roles.error || catalog.error || !roles.data || !catalog.data) return <ErrorState error={roles.error ?? catalog.error} />;
-  const total = catalog.data.reduce((n, g) => n + g.permissions.length, 0);
-  const labelOf = new Map(catalog.data.flatMap((g) => g.permissions.map((p) => [p.key, p.label] as const)));
 
   return (
     <>
@@ -50,7 +45,7 @@ export default function RolesPage() {
         title="Roles & access"
         description={
           isSuperadmin
-            ? "Create roles from permissions and share dashboard widgets. Changes apply to everyone with the role immediately."
+            ? "What each role can do. Changes apply straight away to everyone with the role."
             : "What each role can do. Only a superadmin can change roles."
         }
         actions={
@@ -62,7 +57,7 @@ export default function RolesPage() {
         }
       />
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-x-10 gap-y-10 md:grid-cols-2 xl:grid-cols-3">
         {roles.data.map((role) => (
           <Card
             key={role.id}
@@ -79,29 +74,24 @@ export default function RolesPage() {
               </span>
             }
             actions={
-              <Button size="sm" variant="ghost" onClick={() => setEditing(role)}>
+              <Button size="sm" variant="secondary" onClick={() => setEditing(role)}>
                 {isSuperadmin && !role.isSuperadmin ? "Edit" : "View"}
               </Button>
             }
           >
             {role.description && <p className="text-sm text-muted-foreground">{role.description}</p>}
-            <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
-              <span>
-                {role.userCount ?? 0} {role.userCount === 1 ? "user" : "users"},
-              </span>
-              <span>
-                {role.isSuperadmin ? "All" : role.permissions.length} of {total} permissions
-              </span>
-            </div>
-            {!role.isSuperadmin && (
-              <div className="mt-3 flex flex-wrap gap-1">
-                {role.permissions.slice(0, 6).map((p) => (
-                  <Badge key={p} tone="neutral">
-                    {labelOf.get(p) ?? p}
-                  </Badge>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {role.userCount ?? 0} {role.userCount === 1 ? "person" : "people"}
+            </p>
+            {role.isSuperadmin ? (
+              <p className="mt-3 text-sm">Everything, including anything added later.</p>
+            ) : (
+              <ul className="mt-3 space-y-1 text-sm">
+                {summarise(new Set(role.permissions)).map((line) => (
+                  <li key={line}>{line}</li>
                 ))}
-                {role.permissions.length > 6 && <Badge tone="neutral">+{role.permissions.length - 6} more</Badge>}
-              </div>
+                {role.permissions.length === 0 && <li className="text-muted-foreground">Nothing yet</li>}
+              </ul>
             )}
           </Card>
         ))}
@@ -110,6 +100,7 @@ export default function RolesPage() {
       {editing && (
         <RoleEditor
           role={editing === "new" ? null : editing}
+          roles={roles.data}
           catalog={catalog.data}
           readOnly={!isSuperadmin || (editing !== "new" && editing.isSuperadmin)}
           onClose={() => setEditing(null)}
@@ -121,21 +112,22 @@ export default function RolesPage() {
 
 function RoleEditor({
   role,
+  roles,
   catalog,
   readOnly,
   onClose,
 }: {
   role: Role | null;
+  roles: Role[];
   catalog: PermissionGroup[];
   readOnly: boolean;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
+  const everything = catalog.flatMap((g) => g.permissions.map((p) => p.key));
   const [name, setName] = useState(role?.name ?? "");
   const [description, setDescription] = useState(role?.description ?? "");
-  const [selected, setSelected] = useState<Set<Permission>>(
-    new Set(role?.isSuperadmin ? catalog.flatMap((g) => g.permissions.map((p) => p.key)) : (role?.permissions ?? [])),
-  );
+  const [selected, setSelected] = useState<Set<Permission>>(new Set(role?.isSuperadmin ? everything : (role?.permissions ?? [])));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const done = (message: string) => {
     qc.invalidateQueries({ queryKey: ["roles"] });
@@ -149,25 +141,23 @@ function RoleEditor({
       const body = { name: name.trim(), description: description.trim() || null, permissions: [...selected] };
       return role ? api.patch<Role>(`/roles/${role.id}`, body) : api.post<Role>("/roles", body);
     },
-    onSuccess: () => done(role ? "Role updated. It applies immediately." : "Role created"),
+    onSuccess: () => done(role ? `${name.trim()} updated. It applies straight away.` : `${name.trim()} created`),
   });
   const remove = useMutation({
     mutationFn: () => api.delete(`/roles/${role!.id}`),
     onSuccess: () => done("Role deleted"),
   });
 
-  const toggle = (key: Permission, on: boolean) =>
+  const flip = (key: Permission, on: boolean) =>
     setSelected((prev) => {
       const next = new Set(prev);
       if (on) next.add(key);
       else next.delete(key);
-      // Sharing a widget implies sharing the dashboard; hiding the dashboard hides its widgets.
-      if (on && key.startsWith("dashboard.") && key !== "dashboard.view") next.add("dashboard.view");
-      if (!on && key === "dashboard.view") for (const k of [...next]) if (k.startsWith("dashboard.")) next.delete(k);
       return next;
     });
-  const toggleGroup = (group: PermissionGroup, on: boolean) => group.permissions.forEach((p) => toggle(p.key, on));
-
+  // A new role can start as a copy of a built-in one.
+  const starters = role ? [] : roles.filter((r) => r.isSystem && !r.isSuperadmin);
+  const others = unplaced(catalog);
   const title = role ? (readOnly ? role.name : `Edit ${role.name}`) : "New role";
 
   return (
@@ -182,15 +172,16 @@ function RoleEditor({
             Close
           </Button>
         ) : (
-          <div className="flex w-full items-center justify-between gap-2">
-            {role && !role.isSystem ? (
+          <div className="flex w-full flex-wrap items-center gap-2">
+            {role && !role.isSystem && (
               <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setConfirmDelete(true)}>
                 Delete
               </Button>
-            ) : (
-              <span />
             )}
-            <div className="flex gap-2">
+            <span className="text-sm text-muted-foreground max-sm:hidden">
+              {selected.size} of {everything.length} permissions
+            </span>
+            <div className="ml-auto flex gap-2">
               <Button variant="secondary" onClick={onClose}>
                 Cancel
               </Button>
@@ -202,58 +193,100 @@ function RoleEditor({
         )
       }
     >
-      <div className="space-y-5">
-        {(save.isError || remove.isError) && <Alert tone="danger">{errorMessage(save.error ?? remove.error)}</Alert>}
-        {role?.isSuperadmin && (
-          <Alert tone="info">Superadmin always has every permission, including ones added in future. It can&apos;t be edited.</Alert>
-        )}
-        {!role?.isSuperadmin && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Name" required={!readOnly}>
-              <Input value={name} disabled={readOnly} onChange={(e) => setName(e.target.value)} placeholder="e.g. Store Manager" />
-            </Field>
-            <Field label="Description">
-              <Textarea rows={1} value={description} disabled={readOnly} onChange={(e) => setDescription(e.target.value)} />
-            </Field>
-          </div>
-        )}
+      {(save.isError || remove.isError) && (
+        <div className="mb-5">
+          <Alert tone="danger">{errorMessage(save.error ?? remove.error)}</Alert>
+        </div>
+      )}
 
-        <div className="space-y-4">
-          {catalog.map((group) => {
-            const keys = group.permissions.map((p) => p.key);
-            const all = keys.every((k) => selected.has(k));
-            return (
-              <section
-                key={group.group}
-                role="group"
-                aria-labelledby={`perm-${group.group}`}
-                className="rounded-lg border border-border p-4"
-              >
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 id={`perm-${group.group}`} className="text-sm font-semibold">
-                    {group.group === "Dashboard" ? "Dashboard sharing" : group.group}
-                  </h3>
-                  {!readOnly && (
-                    <button type="button" className="text-xs text-primary hover:underline" onClick={() => toggleGroup(group, !all)}>
-                      {all ? "Clear all" : "Select all"}
-                    </button>
-                  )}
-                </div>
-                {GROUP_HINTS[group.group] && <p className="mb-3 text-xs text-muted-foreground">{GROUP_HINTS[group.group]}</p>}
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {group.permissions.map((p) => (
+      {role?.isSuperadmin ? (
+        <p className="mb-2 text-sm text-muted-foreground">
+          Superadmin can do everything, including anything added later. It can&apos;t be changed.
+        </p>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+          <Field label="Name" required={!readOnly}>
+            <Input
+              value={name}
+              disabled={readOnly}
+              autoFocus={!role}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Counter staff"
+            />
+          </Field>
+          <Field label="What it's for">
+            <Input
+              value={description}
+              disabled={readOnly}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Records sales and looks up customers"
+            />
+          </Field>
+        </div>
+      )}
+
+      {starters.length > 0 && (
+        <div className="mt-5 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Start from</span>
+          {starters.map((r) => (
+            <Button key={r.id} size="sm" variant="secondary" onClick={() => setSelected(new Set(r.permissions))}>
+              {r.name}
+            </Button>
+          ))}
+          {selected.size > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+              Clear
+            </Button>
+          )}
+        </div>
+      )}
+
+      <div className="mt-6 divide-y divide-border border-t border-border">
+        {AREAS.map((area) => {
+          const level = levelOf(area, selected);
+          return (
+            <div key={area.name} className="grid gap-x-6 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+              <div>
+                <div className="text-sm font-medium">{area.name}</div>
+                <div className="text-xs text-muted-foreground">{area.about}</div>
+              </div>
+              <Segmented
+                label={`${area.name} access`}
+                options={area.levels.map((l) => l.label)}
+                value={level}
+                disabled={readOnly}
+                onChange={(i) => setSelected((prev) => withLevel(area, i, prev))}
+              />
+              {area.extras.length > 0 && (
+                <div className={cn("flex flex-wrap gap-x-6 gap-y-2 sm:col-span-2", !level && "opacity-50")}>
+                  {area.extras.map((e) => (
                     <Checkbox
-                      key={p.key}
-                      label={p.label}
-                      checked={selected.has(p.key)}
-                      disabled={readOnly}
-                      onCheckedChange={(on) => toggle(p.key, on)}
+                      key={e.key}
+                      label={e.label}
+                      checked={selected.has(e.key)}
+                      disabled={readOnly || !level}
+                      onCheckedChange={(on) => flip(e.key, on)}
                     />
                   ))}
                 </div>
-              </section>
-            );
-          })}
+              )}
+            </div>
+          );
+        })}
+
+        <div className="py-4">
+          <div className="text-sm font-medium">Administration</div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {[...ADMIN, ...others.map((o) => ({ key: o.key, label: o.label }))].map((a) => (
+              <Checkbox
+                key={a.key}
+                label={a.label}
+                checked={selected.has(a.key)}
+                disabled={readOnly}
+                onCheckedChange={(on) => flip(a.key, on)}
+              />
+            ))}
+          </div>
         </div>
       </div>
 
@@ -268,5 +301,59 @@ function RoleEditor({
         onConfirm={() => remove.mutate()}
       />
     </Modal>
+  );
+}
+
+/** A row of mutually exclusive choices (a radio group drawn as joined buttons), with arrow-key movement. */
+function Segmented({
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  options: string[];
+  value: number;
+  onChange: (index: number) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="inline-flex w-fit rounded-lg border border-border bg-muted/40 p-0.5"
+      onKeyDown={(e) => {
+        if (disabled) return;
+        const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const next = (value + step + options.length) % options.length;
+        onChange(next);
+        (e.currentTarget.children[next] as HTMLElement | undefined)?.focus();
+      }}
+    >
+      {options.map((o, i) => (
+        <button
+          key={o}
+          type="button"
+          role="radio"
+          aria-checked={i === value}
+          tabIndex={i === value ? 0 : -1}
+          disabled={disabled}
+          onClick={() => onChange(i)}
+          className={cn(
+            "rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed",
+            i === value
+              ? i === 0
+                ? "bg-background text-foreground shadow-sm"
+                : "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {o}
+        </button>
+      ))}
+    </div>
   );
 }

@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import {
   AlertTriangle,
   Ban,
+  CalendarCheck,
   CheckCircle2,
   CircleDashed,
   Clock3,
@@ -16,9 +17,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { usePathname } from "next/navigation";
 import { BackButton } from "../layout/back-button";
-import { navItemFor } from "../layout/nav";
 import { Skeleton } from "./skeleton";
 import { Button as ShadcnButton } from "./button";
 import { Checkbox as ShadcnCheckbox } from "./checkbox";
@@ -139,26 +138,8 @@ export function Checkbox({
 /* ---------- Layout ---------- */
 
 /**
- * The page's "hallmark": a stamped tile holding the section icon, echoing the BIS hallmark on
- * jewellery. It ties every page to its sidebar entry.
- */
-export function HallmarkTile({ icon: Icon, className }: { icon: LucideIcon; className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid size-11 shrink-0 place-items-center rounded-xl border-2 border-primary/25 bg-primary/5 text-primary ring-1 ring-primary/15 ring-offset-2 ring-offset-background",
-        className,
-      )}
-    >
-      <Icon className="size-5" strokeWidth={1.75} />
-    </span>
-  );
-}
-
-/**
- * Standard page header used on every portal page: hallmark tile (the section's icon, found from
- * the URL), title, description and actions. Sub-pages pass `backHref` — the parent list — for Back.
+ * Page title, one line of context and the page's actions. Sub-pages pass `backHref` (the parent list), shown as
+ * "← Customers" above the title instead of a separate breadcrumb.
  */
 export function PageHeader({
   title,
@@ -166,88 +147,108 @@ export function PageHeader({
   actions,
   backHref,
   className,
-  icon,
 }: {
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   backHref?: string;
   className?: string;
-  /** Overrides the section icon taken from the navigation. */
+  /** No longer shown: page titles stand on their own. */
   icon?: LucideIcon;
 }) {
-  const pathname = usePathname();
-  const section = navItemFor(pathname);
-  const Icon = icon ?? section?.icon;
   return (
-    <div className={cn("mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between", className)}>
+    <header className={cn("mb-8 flex flex-col gap-4 sm:mb-10 sm:flex-row sm:items-end sm:justify-between", className)}>
       <div className="min-w-0">
         {backHref && <BackButton fallbackHref={backHref} />}
-        <div className="flex items-center gap-4">
-          {Icon && <HallmarkTile icon={Icon} className="max-sm:hidden" />}
-          <div className="min-w-0">
-            <h1 className="font-heading text-2xl font-semibold tracking-tight break-words text-foreground sm:text-3xl">{title}</h1>
-            {description && <div className="mt-1 text-sm text-muted-foreground">{description}</div>}
-          </div>
-        </div>
+        <h1 className="text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] break-words text-foreground sm:text-[2rem]">
+          {title}
+        </h1>
+        {description && <div className="mt-1.5 max-w-[68ch] text-sm leading-relaxed text-muted-foreground">{description}</div>}
       </div>
-      {actions && <div className="no-print flex shrink-0 flex-wrap gap-2">{actions}</div>}
-    </div>
+      {actions && <div className="no-print flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    </header>
   );
 }
 
+/**
+ * A titled part of a page. By default it is a section: a heading over a hairline, no box, so a page reads top to
+ * bottom instead of as a wall of cards. `boxed` is for things that are objects in their own right (a sale slip, a
+ * QR code, a form that floats beside a list).
+ */
 export function Card({
   title,
-  icon: Icon,
   actions,
   children,
   className,
   padded = true,
+  boxed = false,
 }: {
+  /** No longer shown: section headings stand on their own. */
   icon?: LucideIcon;
   title?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
   padded?: boolean;
+  boxed?: boolean;
 }) {
+  if (boxed) {
+    return (
+      <section className={cn("rounded-xl border border-border bg-card text-card-foreground", className)}>
+        {(title || actions) && (
+          <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pt-5">
+            <h2 className="text-base font-semibold tracking-tight text-foreground">{title}</h2>
+            {actions}
+          </header>
+        )}
+        <div className={cn(padded && "p-5")}>{children}</div>
+      </section>
+    );
+  }
   return (
-    <section className={cn("rounded-xl border border-border bg-card text-card-foreground", className)}>
+    <section className={cn("min-w-0", className)}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3.5 sm:px-5">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            {Icon && <Icon className="size-4 text-muted-foreground" aria-hidden />}
-            {title}
-          </h2>
+        <header className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border pb-2.5">
+          <h2 className="text-base font-semibold tracking-tight text-foreground">{title}</h2>
           {actions}
         </header>
       )}
-      <div className={cn(padded && "p-4 sm:p-5")}>{children}</div>
+      <div className={cn(padded && "pt-4")}>{children}</div>
     </section>
   );
 }
 
+/**
+ * A figure with its label, set like a ledger column (a hairline on its left, no box). `accent` marks the one figure
+ * the page is about: it is set larger, in the display face.
+ */
 export function Stat({
   label,
   value,
   sub,
   accent,
-  icon: Icon,
 }: {
   label: string;
   value: ReactNode;
   sub?: ReactNode;
   accent?: boolean;
+  /** No longer shown. */
   icon?: LucideIcon;
 }) {
   return (
-    <div className={cn("rounded-xl border p-4 sm:p-5", accent ? "border-primary/30 bg-primary/5" : "border-border bg-card")}>
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-xs text-muted-foreground sm:text-sm">{label}</span>
-        {Icon && <Icon className={cn("mt-0.5 size-4 shrink-0", accent ? "text-primary" : "text-muted-foreground")} aria-hidden />}
+    <div className="min-w-0 border-l border-border pl-4">
+      <div className="text-sm text-muted-foreground">{label}</div>
+      <div
+        className={cn(
+          "tabular mt-1 break-words text-foreground",
+          accent
+            ? "font-display text-[2.15rem] leading-none font-semibold tracking-tight sm:text-[2.5rem]"
+            : "text-xl font-semibold tracking-tight sm:text-2xl",
+        )}
+      >
+        {value}
       </div>
-      <div className="tabular mt-2 text-xl font-semibold tracking-tight break-words text-foreground sm:text-2xl">{value}</div>
-      {sub && <div className="mt-1 text-xs text-muted-foreground">{sub}</div>}
+      {sub && <div className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{sub}</div>}
     </div>
   );
 }
@@ -296,6 +297,7 @@ const statusTones: Record<string, Tone> = {
   INACTIVE: "neutral",
   SCHEDULED: "info",
   APPROVED: "info",
+  CONFIRMED: "info",
   PAUSED: "warning",
   REQUESTED: "warning",
   EXPIRED: "neutral",
@@ -311,6 +313,7 @@ const statusIcons: Record<string, LucideIcon> = {
   COMPLETED: CheckCircle2,
   PAID: CheckCircle2,
   APPROVED: ThumbsUp,
+  CONFIRMED: CalendarCheck,
   DRAFT: CircleDashed,
   INACTIVE: CircleDashed,
   SCHEDULED: Clock3,
@@ -339,7 +342,9 @@ export function Table({ children }: { children: ReactNode }) {
   return (
     // relative: visually hidden labels in cells are absolutely positioned and must stay inside the scroll box.
     <div className="relative overflow-x-auto">
-      <table className="w-full text-left text-sm [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-muted/40">{children}</table>
+      <table className="w-full text-left text-sm [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-muted/40 [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0">
+        {children}
+      </table>
     </div>
   );
 }
@@ -358,7 +363,12 @@ export const HIDE_BELOW = {
 
 export function Th({ children, className }: { children?: ReactNode; className?: string }) {
   return (
-    <th className={cn("border-b border-border bg-muted/40 px-3 py-2.5 text-xs font-medium text-muted-foreground sm:px-4", className)}>
+    <th
+      className={cn(
+        "border-b border-border px-3 pt-1 pb-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground sm:px-4",
+        className,
+      )}
+    >
       {children}
     </th>
   );
@@ -366,7 +376,7 @@ export function Th({ children, className }: { children?: ReactNode; className?: 
 
 export function Td({ children, className, colSpan }: { children?: ReactNode; className?: string; colSpan?: number }) {
   return (
-    <td colSpan={colSpan} className={cn("border-b border-border px-3 py-3 align-middle text-foreground sm:px-4", className)}>
+    <td colSpan={colSpan} className={cn("border-b border-border/70 px-3 py-3.5 align-middle text-foreground sm:px-4", className)}>
       {children}
     </td>
   );
@@ -492,10 +502,8 @@ export function Empty({
 }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-      <span className="mb-4 grid size-12 place-items-center rounded-full bg-muted text-muted-foreground" aria-hidden>
-        <Icon className="size-5" strokeWidth={1.75} />
-      </span>
-      <div className="font-heading text-lg font-medium text-foreground">{title}</div>
+      <Icon className="mb-3 size-6 text-muted-foreground/70" strokeWidth={1.5} aria-hidden />
+      <div className="text-base font-semibold text-foreground">{title}</div>
       {description && <p className="mt-1 max-w-sm text-sm text-muted-foreground">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>

@@ -1,20 +1,21 @@
 "use client";
 
-import { Gem, Loader2 } from "lucide-react";
+import { Loader2, Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ModeToggle } from "@/components/mode-toggle";
 import { Empty } from "@/components/ui";
-import { Separator } from "@/components/ui/separator";
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
+import type { Me } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { useMe } from "@/providers/auth";
 import { ActivityBar } from "./activity-bar";
 import { NavigationHistoryProvider } from "./back-button";
-import { canAccess, navItemFor } from "./nav";
+import { canAccess, canSee, NAV, navItemFor } from "./nav";
 
-/** Portal frame per the shadcn sidebar layout: SidebarProvider → AppSidebar + SidebarInset (with SidebarTrigger). */
+/** Portal frame: sidebar on larger screens; on phones a slim top bar and a bottom tab bar for the counter. */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { data: me, isLoading } = useMe();
@@ -25,18 +26,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     <NavigationHistoryProvider>
       <SidebarProvider>
         <AppSidebar user={me} />
-        {/* min-w-0 lets the page shrink beside the sidebar; wide tables scroll inside their cards instead. */}
+        {/* min-w-0 lets the page shrink beside the sidebar; wide tables scroll inside themselves instead. */}
         <SidebarInset className="min-w-0">
           <header className="no-print sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background/90 px-4 backdrop-blur">
-            <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="mr-1 data-vertical:h-4 data-vertical:self-center" />
-            <Breadcrumb pathname={pathname} />
+            <SidebarTrigger className="-ml-1 max-md:hidden" />
+            <Link href="/" className="font-display text-lg font-semibold tracking-tight md:hidden">
+              Gayatri Jewellers
+            </Link>
             <div className="ml-auto">
               <ModeToggle />
             </div>
             <ActivityBar />
           </header>
-          <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <div className="mx-auto w-full max-w-6xl px-4 pt-6 pb-24 sm:px-6 md:pb-12 lg:px-10 lg:pt-10">
             {canAccess(me, pathname) ? (
               children
             ) : navItemFor(pathname)?.off ? (
@@ -46,39 +48,59 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </div>
         </SidebarInset>
+        <TabBar user={me} pathname={pathname} />
       </SidebarProvider>
     </NavigationHistoryProvider>
   );
 }
 
-/** "Customers" on a list page; "Customers / Details" (section linked) on its sub-pages. */
-function Breadcrumb({ pathname }: { pathname: string }) {
-  const section = navItemFor(pathname);
-  if (!section) {
-    return <span className="text-sm text-muted-foreground">{pathname.startsWith("/account") ? "Account" : null}</span>;
-  }
-  if (pathname === section.href) return <span className="text-sm text-muted-foreground">{section.label}</span>;
-  const leaf = pathname.endsWith("/new") ? "New" : "Details";
+/**
+ * Phones only: the first four places this person can go (for counter staff: Partner sale, Sales, Customers,
+ * Video calls), plus More, which opens the full menu.
+ */
+function TabBar({ user, pathname }: { user: Me; pathname: string }) {
+  const { setOpenMobile } = useSidebar();
+  const current = navItemFor(pathname)?.href;
+  const tabs = NAV.filter((n) => canSee(user, n) && n.href !== "/dashboard").slice(0, 4);
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
-      <Link href={section.href} className="hover:text-foreground">
-        {section.label}
-      </Link>
-      <span aria-hidden>/</span>
-      <span className="text-foreground">{leaf}</span>
+    <nav
+      aria-label="Main"
+      className="no-print fixed inset-x-0 bottom-0 z-20 grid border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+      style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }}
+    >
+      {tabs.map(({ href, label, icon: Icon }) => (
+        <Link
+          key={href}
+          href={href}
+          aria-current={current === href ? "page" : undefined}
+          className={cn(
+            "flex flex-col items-center gap-1 px-1 pt-2.5 pb-2 text-[11px] font-medium",
+            current === href ? "text-primary" : "text-muted-foreground",
+          )}
+        >
+          <Icon className="size-5" strokeWidth={current === href ? 2.25 : 1.75} aria-hidden />
+          <span className="truncate">{label}</span>
+        </Link>
+      ))}
+      <button
+        type="button"
+        onClick={() => setOpenMobile(true)}
+        className="flex flex-col items-center gap-1 px-1 pt-2.5 pb-2 text-[11px] font-medium text-muted-foreground"
+      >
+        <Menu className="size-5" strokeWidth={1.75} aria-hidden />
+        More
+      </button>
     </nav>
   );
 }
 
-/** Shown once, while the signed-in user is loaded: the mark and a quiet spinner instead of a blank screen. */
+/** Shown once, while the signed-in user is loaded. */
 function StartingUp() {
   return (
-    <div role="status" className="flex min-h-svh flex-col items-center justify-center gap-4 text-muted-foreground">
-      <span className="flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-        <Gem className="size-6" aria-hidden />
-      </span>
+    <div role="status" className="flex min-h-svh flex-col items-center justify-center gap-3 text-muted-foreground">
+      <span className="font-display text-2xl font-semibold text-foreground">Gayatri Jewellers</span>
       <span className="inline-flex items-center gap-2 text-sm">
-        <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> Opening GJ-CRM…
+        <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> Opening…
       </span>
     </div>
   );

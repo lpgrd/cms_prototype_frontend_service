@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
+import { navItemFor } from "./nav";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, ReactNode, useContext, useEffect, useRef } from "react";
 
@@ -32,9 +33,9 @@ export function BackButton({ fallbackHref }: { fallbackHref: string }) {
     <button
       type="button"
       onClick={() => (depth.current > 1 ? router.back() : router.push(fallbackHref))}
-      className="no-print mb-2 inline-flex items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      className="no-print mb-3 inline-flex items-center gap-1.5 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <ArrowLeft className="size-4" /> Back
+      <ArrowLeft className="size-4" aria-hidden /> {navItemFor(fallbackHref)?.label ?? "Back"}
     </button>
   );
 }

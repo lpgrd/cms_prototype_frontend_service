@@ -42,7 +42,7 @@ export function FilterBar({
   const [open, setOpen] = useState(false);
   const filterCount = list.activeFilters - (list.query ? 1 : 0);
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-border p-4">
+    <div className="flex flex-wrap items-center gap-2 pb-4">
       {placeholder && (
         <div className="relative min-w-0 flex-1 sm:min-w-64">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -312,19 +312,23 @@ export function SortableTh({
   return (
     <th
       aria-sort={active ? (sort.dir === "ASC" ? "ascending" : "descending") : "none"}
-      className={cn("border-b border-border bg-muted/40 px-3 py-2.5 text-xs font-medium text-muted-foreground sm:px-4", className)}
+      className={cn(
+        "border-b border-border px-3 pt-1 pb-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground sm:px-4",
+        className,
+      )}
     >
       <button
         type="button"
         onClick={() => onSort(column, firstDir)}
         className={cn(
-          "-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+          "group -mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
           active && "text-foreground",
           right && "flex-row-reverse",
         )}
       >
         {children}
-        <Icon className={cn("size-3.5", !active && "opacity-50")} aria-hidden />
+        {/* Only the sorted column shows its arrow; the others reveal theirs on hover, so headers stay quiet. */}
+        <Icon className={cn("size-3.5", !active && "opacity-0 group-hover:opacity-50 group-focus-visible:opacity-50")} aria-hidden />
       </button>
     </th>
   );
@@ -368,13 +372,13 @@ export function Pagination({
   }, [page, pages, total, onChange]);
 
   if (total === 0 || (total <= limit && !onLimitChange) || (total <= PAGE_SIZES[0] && onLimitChange)) {
-    return total > 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{plural(total, noun)}</p> : null;
+    return total > 0 ? <p className="py-3 text-sm text-muted-foreground">{plural(total, noun)}</p> : null;
   }
 
   return (
     <nav
       aria-label="Pagination"
-      className="flex flex-col gap-3 px-4 py-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-3 py-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between"
     >
       <span aria-live="polite">
         Showing{" "}

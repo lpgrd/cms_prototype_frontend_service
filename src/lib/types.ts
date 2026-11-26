@@ -19,6 +19,8 @@ export type Permission =
   | "points.adjust"
   | "payouts.view"
   | "payouts.manage"
+  | "videocalls.view"
+  | "videocalls.manage"
   | "reports.view"
   | "audit.view"
   | "settings.manage"
@@ -327,7 +329,6 @@ export interface BillPreview {
   /** Once payments are entered: how much they cover and what is left (negative when over). */
   payment: { paid: number; remaining: number; cashAmount: number };
   panOnFile: boolean;
-  otpRequired: boolean;
 }
 
 export interface ComplianceIssue {
@@ -342,13 +343,6 @@ export interface ComplianceIssue {
     | "HUID_ALREADY_SOLD";
   message: string;
   itemIndex?: number;
-}
-
-export interface OtpChallenge {
-  challengeId: string;
-  expiresAt: string;
-  /** Only present in development (console SMS provider). */
-  devCode?: string;
 }
 
 export interface Redemption {
@@ -420,7 +414,6 @@ export interface SalePreview {
   makingChargesRequired?: boolean;
   pointValue?: number;
   customer?: { id: string; name: string; mobile: string } | null;
-  otpRequired?: boolean;
 }
 
 export type LedgerType = "EARN" | "EARN_REVERSAL" | "PAYOUT" | "PAYOUT_REVERSAL" | "ADJUSTMENT";
@@ -489,9 +482,10 @@ export interface Settings {
   panRequiredAbove: number;
   requireHuid: boolean;
   huidMinNetWeight: number;
-  requireRedemptionOtp: boolean;
   pointsHoldDays: number;
   tdsRate: number;
+  /** Video calls that can be booked for the same time slot. */
+  videoCallsPerSlot: number;
 }
 
 export interface AuditEntry {
@@ -506,7 +500,7 @@ export interface AuditEntry {
   actor: { name: string; email: string } | null;
 }
 
-export type ReportType = "partnerSales" | "sales" | "collections" | "hsn" | "metals" | "campaigns" | "tds";
+export type ReportType = "partnerSales" | "sales" | "collections" | "hsn" | "metals" | "campaigns";
 
 export interface Report {
   title: string;
@@ -547,4 +541,28 @@ export interface PublicOffer {
   instagramHandle: string | null;
   offer: string;
   store: { name: string; address: string | null; phone: string | null };
+}
+
+export type VideoCallStatus = "REQUESTED" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
+
+/** A "Schedule a video call" booking from the website. */
+export interface VideoCallBooking {
+  id: string;
+  /** e.g. "VC-42". */
+  reference: string;
+  name: string;
+  /** 10 digits. */
+  mobile: string;
+  interest: string;
+  language: string;
+  /** Store-local date (YYYY-MM-DD) and slot ("2:00 PM") as the customer chose them. */
+  scheduledDate: string;
+  slot: string;
+  scheduledAt: string;
+  status: VideoCallStatus;
+  source: string;
+  staffNotes: string | null;
+  cancelReason: string | null;
+  handledAt: string | null;
+  createdAt: string;
 }

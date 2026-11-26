@@ -1,20 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Coins,
-  Pause,
-  Percent,
-  Play,
-  QrCode,
-  Settings2,
-  Sparkles,
-  CircleStop,
-  TicketCheck,
-  TrendingUp,
-  UserPlus,
-  UserX,
-} from "lucide-react";
+import { Pause, Play, QrCode, Settings2, Sparkles, CircleStop, UserPlus, UserX } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -45,7 +32,7 @@ import {
 } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { dateTime, inrShort, number, points } from "@/lib/format";
+import { dateTime, inrShort, number, plural, points } from "@/lib/format";
 import type { CampaignDetail, CampaignStatus, Enrollment, Influencer, Paginated, ValueType } from "@/lib/types";
 import { CampaignForm, CampaignFormValues, toPayload } from "../campaign-form";
 import { useCan } from "@/providers/auth";
@@ -110,7 +97,8 @@ export function CampaignView() {
         backHref="/campaigns"
         title={
           <span className="flex flex-wrap items-center gap-3">
-            {c.name} <StatusBadge status={c.effectiveStatus ?? c.status} />
+            {c.name}
+            {(c.effectiveStatus ?? c.status) !== "ACTIVE" && <StatusBadge status={c.effectiveStatus ?? c.status} />}
           </span>
         }
         description={`${describeOffer(c)}. ${describeReward(c)}.`}
@@ -177,17 +165,17 @@ export function CampaignView() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat icon={TicketCheck} label="Redemptions" value={number(totals.redemptions)} />
-        <Stat icon={TrendingUp} label="Revenue from offers" value={inrShort(totals.revenue)} accent />
-        <Stat icon={Percent} label="Discount given" value={inrShort(totals.discountGiven)} />
-        <Stat icon={Coins} label="Points awarded" value={points(totals.pointsAwarded)} />
-      </div>
+      {/* Figures only once there is something to count; a new campaign shows its partners first. */}
+      {totals.redemptions > 0 && (
+        <div className="mb-12 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
+          <Stat label="Sales through this offer" value={inrShort(totals.revenue)} accent sub={plural(totals.redemptions, "sale")} />
+          <Stat label="Discount given" value={inrShort(totals.discountGiven)} />
+          <Stat label="Points to partners" value={points(Math.round(totals.pointsAwarded))} />
+        </div>
+      )}
 
       <Card
-        className="mt-6"
         title={`Partners (${influencers.length})`}
-        icon={Sparkles}
         padded={false}
         actions={
           manage && (
@@ -208,7 +196,6 @@ export function CampaignView() {
                 <Th className={cn(HIDE_BELOW.sm, "text-right")}>Customers</Th>
                 <Th className="text-right">Revenue</Th>
                 <Th className={cn(HIDE_BELOW.lg, "text-right")}>Points</Th>
-                <Th className={HIDE_BELOW.md}>Code status</Th>
                 <Th />
               </tr>
             </thead>
@@ -218,9 +205,14 @@ export function CampaignView() {
                 return (
                   <tr key={row.id}>
                     <Td>
-                      <Link href={`/partners/${row.influencerId}`} className="font-medium hover:text-primary">
+                      <Link href={`/partners/${row.influencerId}`} className="font-medium hover:text-primary hover:underline">
                         {row.influencer.name}
                       </Link>
+                      {!row.isActive && (
+                        <span className="ml-2 max-md:hidden">
+                          <Badge tone="danger">Code off</Badge>
+                        </span>
+                      )}
                       <div className="text-xs text-muted-foreground">
                         {row.influencer.instagramHandle ? `@${row.influencer.instagramHandle}` : ""}
                         {overridden && <Badge tone="info">Custom rates</Badge>}
@@ -233,18 +225,20 @@ export function CampaignView() {
                     <Td className={cn(HIDE_BELOW.md, "font-mono text-xs")}>{row.code}</Td>
                     <Td className={cn(HIDE_BELOW.sm, "tabular text-right")}>{row.stats.redemptions}</Td>
                     <Td className="tabular text-right whitespace-nowrap">{inrShort(row.stats.revenue)}</Td>
-                    <Td className={cn(HIDE_BELOW.lg, "tabular text-right")}>{number(row.stats.pointsAwarded)}</Td>
-                    <Td className={HIDE_BELOW.md}>
-                      <button
-                        disabled={!manage || toggleEnrollment.isPending}
-                        onClick={() => (row.isActive ? setDisableCode(row) : toggleEnrollment.mutate(row))}
-                        title={row.isActive ? "Click to disable this code" : "Click to re-enable this code"}
-                      >
-                        <StatusBadge status={row.isActive ? "ACTIVE" : "INACTIVE"} />
-                      </button>
-                    </Td>
+                    <Td className={cn(HIDE_BELOW.lg, "tabular text-right")}>{number(Math.round(row.stats.pointsAwarded))}</Td>
                     <Td className="text-right">
                       <div className="flex justify-end gap-1">
+                        {manage && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="max-md:hidden"
+                            disabled={toggleEnrollment.isPending}
+                            onClick={() => (row.isActive ? setDisableCode(row) : toggleEnrollment.mutate(row))}
+                          >
+                            {row.isActive ? "Turn off" : "Turn on"}
+                          </Button>
+                        )}
                         <Button size="sm" variant="ghost" icon={<QrCode className="size-4" />} onClick={() => setQrFor(row)}>
                           QR
                         </Button>

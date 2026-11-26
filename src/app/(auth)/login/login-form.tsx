@@ -8,6 +8,7 @@ import { useForm } from "react-hook-form";
 import { KeyRound, LogIn } from "lucide-react";
 import { Alert, Button, Field, Input, PasswordInput } from "@/components/ui";
 import { api, ApiError, errorMessage } from "@/lib/api";
+import { safeNextPath } from "@/lib/safe-redirect";
 import type { Me } from "@/lib/types";
 import { homeFor, ME_KEY } from "@/providers/auth";
 import { SIGN_IN_PATH, type SignInPortal } from "../auth-shell";
@@ -34,8 +35,7 @@ export function LoginForm({ portal }: { portal: SignInPortal }) {
 
   const finish = (user: Me) => {
     qc.setQueryData(ME_KEY, user);
-    const next = params.get("next");
-    router.replace(next && next.startsWith("/") && next !== "/" ? next : homeFor(user));
+    router.replace(safeNextPath(params.get("next"), window.location.origin) ?? homeFor(user));
   };
 
   const run = async (fn: () => Promise<void>) => {

@@ -1,8 +1,15 @@
-const inrFormatter = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
+const inrFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 const inrWhole = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
-export const inr = (v: number | null | undefined) => (v === null || v === undefined ? "—" : inrFormatter.format(v));
+/** ₹1,68,400 for whole rupees, ₹1,67,389.60 when there are paise. */
+export const inr = (v: number | null | undefined) =>
+  v === null || v === undefined ? "—" : Number.isInteger(Math.round(v * 100) / 100) ? inrWhole.format(v) : inrFormatter.format(v);
 export const inrShort = (v: number | null | undefined) => (v === null || v === undefined ? "—" : inrWhole.format(v));
 export const points = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${num.format(v)} pts`);
 export const number = (v: number | null | undefined) => (v === null || v === undefined ? "—" : num.format(v));
@@ -11,6 +18,12 @@ export const grams = (v: number | null | undefined) => (v === null || v === unde
 export function date(v: string | Date | null | undefined) {
   if (!v) return "—";
   return new Date(v).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** "8:35 pm". */
+export function time(v: string | Date | null | undefined) {
+  if (!v) return "—";
+  return new Date(v).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 }
 
 export function dateTime(v: string | Date | null | undefined) {

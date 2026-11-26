@@ -10,7 +10,7 @@ import type { Settings, Transaction } from "@/lib/types";
 /** 80 mm thermal-printer receipt; opens the print dialog once loaded. */
 export function ThermalReceipt() {
   const { id } = useParams<{ id: string }>();
-  const tx = useQuery({ queryKey: ["transaction", id], queryFn: () => api.get<Transaction>(`/transactions/${id}`) });
+  const tx = useQuery({ queryKey: ["transaction", id], queryFn: () => api.get<Transaction>(`/transactions/${encodeURIComponent(id)}`) });
   const store = useQuery({ queryKey: ["settings"], queryFn: () => api.get<Settings>("/settings") });
   const ready = tx.data && store.data;
 

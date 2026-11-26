@@ -29,12 +29,14 @@ const ALL_REPORTS: { value: ReportType; label: string; description: string; bill
     label: "Campaign performance",
     description: "Customers, revenue, discount and points per partner code, across sales and bills.",
   },
-  { value: "tds", label: "TDS register", description: "Paid partner payouts with PAN and TDS deducted, for TDS returns." },
 ];
 const REPORTS = ALL_REPORTS.filter((r) => FULL_BILLING || !r.billing);
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/** Longest range a report may cover, matching the API (a year, plus a leap day). */
+const MAX_REPORT_DAYS = 366;
 
 export default function ReportsPage() {
   const today = new Date();
@@ -42,7 +44,10 @@ export default function ReportsPage() {
   const [from, setFrom] = useState(ymd(new Date(today.getFullYear(), today.getMonth(), 1)));
   const [to, setTo] = useState(ymd(today));
   const meta = REPORTS.find((r) => r.value === type)!;
-  const valid = !!from && !!to && from <= to;
+  const ordered = !!from && !!to && from <= to;
+  // The API serves at most a year per report (they can list every customer's mobile and PAN).
+  const withinYear = ordered && (Date.parse(to) - Date.parse(from)) / 86_400_000 <= MAX_REPORT_DAYS;
+  const valid = ordered && withinYear;
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["report", type, from, to],
@@ -72,7 +77,13 @@ export default function ReportsPage() {
         </div>
         <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">{meta.description}</p>
         {!valid ? (
-          <Empty icon={CalendarRange} title="Pick a date range" description="“From” must be on or before “To”." />
+          <Empty
+            icon={CalendarRange}
+            title={ordered ? "Pick a shorter range" : "Pick a date range"}
+            description={
+              ordered ? "A report covers at most one year. Run one per year for longer periods." : "“From” must be on or before “To”."
+            }
+          />
         ) : isLoading ? (
           <TableSkeleton />
         ) : error || !data ? (

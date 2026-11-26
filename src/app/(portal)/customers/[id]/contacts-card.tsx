@@ -119,8 +119,7 @@ export function ContactsCard({ customerId, contacts, editable }: { customerId: s
         ),
       )}
       <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">
-        The primary mobile identifies the customer for offers and OTPs. Keep old numbers as outdated so the customer can still be found by
-        them.
+        Mark old numbers as outdated rather than deleting them: the customer can still be found by them.
       </p>
 
       <ConfirmDialog

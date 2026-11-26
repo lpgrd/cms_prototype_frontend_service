@@ -2,20 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import {
-  BadgePercent,
-  Calculator,
-  Gem,
-  MessageSquareText,
-  Plus,
-  ScanLine,
-  ShieldCheck,
-  Trash2,
-  UserCheck,
-  UserPlus,
-  UserRound,
-  X,
-} from "lucide-react";
+import { BadgePercent, Calculator, Gem, Plus, ScanLine, ShieldCheck, Trash2, UserCheck, UserPlus, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -41,7 +28,7 @@ import {
 import { api, errorMessage } from "@/lib/api";
 import { codeFromScan } from "@/lib/partner-code";
 import { date, inr, inrShort, plural, points } from "@/lib/format";
-import type { BillPreview, Customer, MetalType, OtpChallenge, Transaction } from "@/lib/types";
+import type { BillPreview, Customer, MetalType, Transaction } from "@/lib/types";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useCan } from "@/providers/auth";
 import { CustomerFormButton } from "../customers/customer-form";
@@ -70,7 +57,6 @@ interface BillForm {
   panNumber: string;
   marketingConsent: boolean;
   code: string;
-  otp: string;
   items: ItemForm[];
   notes: string;
 }
@@ -99,7 +85,6 @@ export default function BillingPage() {
   const router = useRouter();
   const can = useCan();
   const [scanOpen, setScanOpen] = useState(false);
-  const [otpChallenge, setOtpChallenge] = useState<(OtpChallenge & { key: string }) | null>(null);
   const { register, control, handleSubmit, setValue, getValues, reset } = useForm<BillFormValues>({
     defaultValues: {
       mobile: "",
@@ -110,7 +95,6 @@ export default function BillingPage() {
       panNumber: "",
       marketingConsent: false,
       code: "",
-      otp: "",
       items: [emptyItem()],
       split: false,
       paymentMode: "UPI",
@@ -192,21 +176,6 @@ export default function BillingPage() {
   const issues = preview.data?.compliance ?? [];
   const billIssues = issues.filter((i) => i.itemIndex === undefined && !PAYMENT_ISSUES.has(i.code));
   const needsPan = issues.some((i) => PAN_ISSUES.has(i.code)) || !!panNumber;
-  const otpRequired = !!offer && !!preview.data?.otpRequired;
-  // An OTP is only valid for the mobile + code it was sent for.
-  const otpKey = `${mobile}|${offer?.code ?? ""}`;
-  const activeOtp = otpChallenge?.key === otpKey ? otpChallenge : null;
-
-  const sendOtp = useMutation({
-    mutationFn: () => api.post<OtpChallenge>("/transactions/redemption-otp", { mobile, code }),
-    onSuccess: (res) => {
-      setOtpChallenge({ ...res, key: otpKey });
-      setValue("otp", "");
-      toast.success(res.devCode ? `OTP sent. Dev mode code: ${res.devCode}` : "OTP sent to the customer's mobile");
-    },
-    onError: (err) => toast.error(errorMessage(err)),
-  });
-
   const create = useMutation({
     mutationFn: (values: BillFormValues) =>
       api.post<Transaction>("/transactions", {
@@ -222,8 +191,6 @@ export default function BillingPage() {
         },
         items: validItems,
         code: values.code.trim() || undefined,
-        otpChallengeId: otpRequired ? activeOtp?.challengeId : undefined,
-        otp: otpRequired ? values.otp.trim() : undefined,
         ...(values.split
           ? { payments }
           : { paymentMode: values.paymentMode, paymentReference: values.paymentReference.trim() || undefined }),
@@ -232,7 +199,6 @@ export default function BillingPage() {
     onSuccess: (tx) => {
       toast.success(`Bill ${tx.invoiceNumber} saved`);
       reset();
-      setOtpChallenge(null);
       router.push(`/transactions/${tx.id}`);
     },
     onError: (err) => toast.error(errorMessage(err)),
@@ -255,9 +221,6 @@ export default function BillingPage() {
       }
     }
     if (issues.length) return toast.error(issues[0].message);
-    if (otpRequired && (!activeOtp || !/^\d{6}$/.test(values.otp.trim()))) {
-      return toast.error("Send an OTP and enter the code the customer received");
-    }
     create.mutate(values);
   });
 
@@ -392,32 +355,6 @@ export default function BillingPage() {
                   <div className="text-xs text-muted-foreground">
                     {offer.campaign.name} via {offer.influencer.name}, code <span className="font-mono">{offer.code}</span>
                   </div>
-                </div>
-              </div>
-            )}
-            {otpRequired && (
-              <div className="mt-3 space-y-2 rounded-lg border border-border p-4">
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  <MessageSquareText className="size-4" /> Verify the customer&apos;s mobile
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  We text a one-time code to +91 {mobile}. The offer applies only after the customer reads it out.
-                </p>
-                <div className="flex gap-2">
-                  <Button type="button" variant="secondary" loading={sendOtp.isPending} onClick={() => sendOtp.mutate()}>
-                    {activeOtp ? "Resend OTP" : "Send OTP"}
-                  </Button>
-                  {activeOtp && (
-                    <MaskedInput
-                      mask="digits"
-                      aria-label="6-digit code"
-                      autoComplete="one-time-code"
-                      placeholder="6-digit code"
-                      maxLength={6}
-                      className="max-w-40 font-mono tracking-widest"
-                      {...register("otp")}
-                    />
-                  )}
                 </div>
               </div>
             )}

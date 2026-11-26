@@ -8,7 +8,7 @@ import { Badge, Card, ErrorState, HIDE_BELOW, PageHeader, SelectInput, Table, Ta
 import { useListState } from "@/hooks/use-list-state";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
-import { date, mobile, sourceLabel } from "@/lib/format";
+import { date, inr, mobile, sourceLabel } from "@/lib/format";
 import type { Customer, Paginated } from "@/lib/types";
 import { useCan } from "@/providers/auth";
 import { CustomerFormButton } from "./customer-form";
@@ -27,11 +27,13 @@ export default function CustomersPage() {
     placeholderData: keepPreviousData,
   });
 
+  const show = { city: !!data?.items.some((c) => c.city), tags: !!data?.items.some((c) => c.tags.length) };
+
   return (
     <>
       <PageHeader
         title="Customers"
-        description="Customer details. Open a customer to see their bills, spend and offers used."
+        description="Everyone who has bought from the store. Open a customer for their purchases and offers used."
         actions={can("customers.edit") && <CustomerFormButton />}
       />
       <Card padded={false}>
@@ -105,18 +107,30 @@ export default function CustomersPage() {
           />
         ) : (
           <div className={isFetching ? "opacity-60 transition-opacity" : "transition-opacity"} aria-busy={isFetching}>
+            {/* Columns nobody on this page has filled in are left out. */}
             <Table>
               <thead>
                 <tr>
                   <SortableTh column="name" sort={list.sort} onSort={list.toggleSort}>
                     Customer
                   </SortableTh>
-                  <Th className={HIDE_BELOW.lg}>Email</Th>
-                  <Th className={HIDE_BELOW.md}>City</Th>
-                  <Th className={HIDE_BELOW.sm}>Source</Th>
-                  <Th className={HIDE_BELOW.lg}>Tags</Th>
-                  <SortableTh column="createdAt" sort={list.sort} onSort={list.toggleSort} firstDir="DESC" className={HIDE_BELOW.md}>
-                    Added
+                  <Th className={HIDE_BELOW.sm}>Came through</Th>
+                  {show.city && <Th className={HIDE_BELOW.lg}>City</Th>}
+                  {show.tags && <Th className={HIDE_BELOW.xl}>Tags</Th>}
+                  <SortableTh
+                    column="purchaseCount"
+                    sort={list.sort}
+                    onSort={list.toggleSort}
+                    firstDir="DESC"
+                    className={cn(HIDE_BELOW.md, "text-right")}
+                  >
+                    Purchases
+                  </SortableTh>
+                  <SortableTh column="totalSpend" sort={list.sort} onSort={list.toggleSort} firstDir="DESC" className="text-right">
+                    Spent
+                  </SortableTh>
+                  <SortableTh column="lastPurchaseAt" sort={list.sort} onSort={list.toggleSort} firstDir="DESC" className={HIDE_BELOW.lg}>
+                    Last purchase
                   </SortableTh>
                 </tr>
               </thead>
@@ -124,34 +138,33 @@ export default function CustomersPage() {
                 {data.items.map((c) => (
                   <tr key={c.id}>
                     <Td>
-                      <Link href={`/customers/${c.id}`} className="font-medium hover:text-primary">
+                      <Link href={`/customers/${c.id}`} className="font-medium hover:text-primary hover:underline">
                         {c.name}
                       </Link>
                       <div className="text-xs text-muted-foreground">{mobile(c.mobile)}</div>
                     </Td>
-                    <Td className={cn(HIDE_BELOW.lg, "max-w-56 truncate text-muted-foreground")}>{c.email ?? "—"}</Td>
-                    <Td className={cn(HIDE_BELOW.md, "text-muted-foreground")}>{c.city ?? "—"}</Td>
-                    <Td className={HIDE_BELOW.sm}>
+                    <Td className={cn(HIDE_BELOW.sm, "text-muted-foreground")}>
                       {c.acquiredViaInfluencer ? (
-                        <Badge tone="gold">via {c.acquiredViaInfluencer.name}</Badge>
+                        <span className="text-foreground">{c.acquiredViaInfluencer.name}</span>
                       ) : (
-                        <Badge>{sourceLabel(c.source)}</Badge>
+                        sourceLabel(c.source)
                       )}
                     </Td>
-                    <Td className={HIDE_BELOW.lg}>
-                      <div className="flex flex-wrap gap-1">
-                        {c.tags.length ? (
-                          c.tags.map((t) => (
-                            <Badge key={t} tone="info">
-                              {t}
-                            </Badge>
-                          ))
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </div>
+                    {show.city && <Td className={cn(HIDE_BELOW.lg, "text-muted-foreground")}>{c.city ?? ""}</Td>}
+                    {show.tags && (
+                      <Td className={HIDE_BELOW.xl}>
+                        <div className="flex flex-wrap gap-1">
+                          {c.tags.map((t) => (
+                            <Badge key={t}>{t}</Badge>
+                          ))}
+                        </div>
+                      </Td>
+                    )}
+                    <Td className={cn(HIDE_BELOW.md, "tabular text-right")}>{c.purchaseCount || ""}</Td>
+                    <Td className="tabular text-right font-medium whitespace-nowrap">{c.totalSpend ? inr(c.totalSpend) : ""}</Td>
+                    <Td className={cn(HIDE_BELOW.lg, "whitespace-nowrap text-muted-foreground")}>
+                      {c.lastPurchaseAt ? date(c.lastPurchaseAt) : "Not yet"}
                     </Td>
-                    <Td className={cn(HIDE_BELOW.md, "whitespace-nowrap text-muted-foreground")}>{date(c.createdAt)}</Td>
                   </tr>
                 ))}
               </tbody>

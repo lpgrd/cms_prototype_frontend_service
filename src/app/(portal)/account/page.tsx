@@ -102,12 +102,18 @@ function TwoFactorCard({ enabled, privileged }: { enabled: boolean; privileged: 
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [disableOpen, setDisableOpen] = useState(false);
   const [password, setPassword] = useState("");
+  const [setupPassword, setSetupPassword] = useState("");
+  const [askPassword, setAskPassword] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ME_KEY });
 
+  // The API asks for the password first, so someone using a session left open can't enrol their own phone.
   const begin = useMutation({
-    mutationFn: () => api.post<TotpSetup>("/auth/2fa/setup"),
-    onSuccess: setSetup,
-    onError: (e) => toast.error(errorMessage(e)),
+    mutationFn: () => api.post<TotpSetup>("/auth/2fa/setup", { password: setupPassword }),
+    onSuccess: (res) => {
+      setSetup(res);
+      setAskPassword(false);
+      setSetupPassword("");
+    },
   });
   const enable = useMutation({
     mutationFn: () => api.post<{ recoveryCodes: string[] }>("/auth/2fa/enable", { code }),
@@ -142,9 +148,37 @@ function TwoFactorCard({ enabled, privileged }: { enabled: boolean; privileged: 
           {privileged && (
             <Alert tone="warning">Your role can manage other people&apos;s access, so we strongly recommend turning this on.</Alert>
           )}
-          <Button icon={<ShieldCheck />} loading={begin.isPending} onClick={() => begin.mutate()}>
-            Set up two-step verification
-          </Button>
+          {askPassword ? (
+            <form
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                begin.mutate();
+              }}
+            >
+              {begin.isError && <Alert tone="danger">{errorMessage(begin.error)}</Alert>}
+              <Field label="Your password" hint="To confirm it's you before adding an authenticator.">
+                <PasswordInput
+                  autoFocus
+                  autoComplete="current-password"
+                  value={setupPassword}
+                  onChange={(e) => setSetupPassword(e.target.value)}
+                />
+              </Field>
+              <div className="flex gap-2">
+                <Button type="submit" icon={<ShieldCheck />} loading={begin.isPending} disabled={!setupPassword}>
+                  Continue
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => setAskPassword(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Button icon={<ShieldCheck />} onClick={() => setAskPassword(true)}>
+              Set up two-step verification
+            </Button>
+          )}
         </div>
       )}
 

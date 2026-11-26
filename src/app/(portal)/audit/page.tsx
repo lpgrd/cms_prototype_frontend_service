@@ -13,7 +13,9 @@ import type { AuditEntry, Paginated } from "@/lib/types";
 const AREAS = [
   { value: "", label: "All activity" },
   { value: "auth", label: "Sign-ins & security" },
+  { value: "partner-sale", label: "Partner sales" },
   { value: "transaction", label: "Bills" },
+  { value: "bill", label: "Invoice downloads" },
   { value: "payout", label: "Payouts" },
   { value: "points", label: "Points adjustments" },
   { value: "campaign", label: "Campaigns" },
@@ -21,8 +23,35 @@ const AREAS = [
   { value: "customer", label: "Customers & consent" },
   { value: "settings", label: "Settings" },
   { value: "user", label: "Users" },
-  { value: "report", label: "Report exports" },
+  { value: "report", label: "Reports viewed & exported" },
+  { value: "videocall", label: "Video calls" },
 ];
+
+const show = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v));
+
+/** Old → new values recorded with an edit (customers, settings), shown under the summary. */
+function Changes({ metadata }: { metadata: Record<string, unknown> }) {
+  const before = metadata?.before as Record<string, unknown> | undefined;
+  const after = metadata?.after as Record<string, unknown> | undefined;
+  if (!before || !after) return null;
+  const keys = Object.keys(after);
+  if (!keys.length) return null;
+  return (
+    <details className="mt-1 text-xs text-muted-foreground">
+      <summary className="cursor-pointer select-none hover:text-foreground">What changed</summary>
+      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+        {keys.map((k) => (
+          <div key={k} className="contents">
+            <dt className="font-medium text-foreground">{k}</dt>
+            <dd className="break-words">
+              <span className="line-through">{show(before[k])}</span> → {show(after[k])}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
 
 const tone = (action: string) =>
   /failed|cancel|reject|disabled|withdrawn/.test(action) ? "danger" : action.startsWith("auth.") ? "info" : "neutral";
@@ -97,6 +126,7 @@ export default function AuditPage() {
                     </Td>
                     <Td className="max-w-md">
                       {e.summary}
+                      <Changes metadata={e.metadata} />
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground md:hidden">
                         <span className="sm:hidden">
                           <Badge tone={tone(e.action)}>{e.action}</Badge>

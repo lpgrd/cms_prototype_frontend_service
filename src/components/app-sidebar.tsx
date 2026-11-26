@@ -39,7 +39,10 @@ export function AppSidebar({ user }: { user: Me }) {
               <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                 <Gem className="size-4" />
               </span>
-              <span className="font-heading text-base font-semibold">GJ-CRM</span>
+              <span className="grid leading-tight">
+                <span className="font-display text-lg font-semibold tracking-tight">Gayatri Jewellers</span>
+                <span className="text-xs text-muted-foreground">Thirthahalli</span>
+              </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -72,20 +75,18 @@ export function AppSidebar({ user }: { user: Me }) {
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-            <div className="px-2 py-1.5 group-data-[collapsible=icon]:hidden">
-              <div className="truncate text-sm font-medium">{user.name}</div>
-              <div className="truncate text-xs text-muted-foreground">{roleLabel(user)}</div>
-              <div className="truncate text-xs text-muted-foreground">{user.email}</div>
-            </div>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
+            {/* Who is signed in; opens their account (password, two-step sign-in). */}
             <SidebarMenuButton
+              size="lg"
               tooltip="Account"
               isActive={pathname === "/account"}
               render={<Link href="/account" onClick={closeOnMobile} />}
             >
               <UserCog />
-              <span>Account</span>
+              <span className="grid min-w-0 leading-tight">
+                <span className="truncate text-sm font-medium">{user.name}</span>
+                <span className="truncate text-xs text-muted-foreground">{roleLabel(user)}</span>
+              </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>

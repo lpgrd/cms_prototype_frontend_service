@@ -1,17 +1,17 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal, Store, UserPlus, UsersRound, UserX } from "lucide-react";
+import { MoreHorizontal, UserPlus, UserX } from "lucide-react";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import Link from "next/link";
+import { ReactNode, useState } from "react";
+import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import {
   Alert,
   Badge,
   Button,
-  Card,
   Checkbox,
   ConfirmDialog,
   ErrorState,
@@ -36,161 +36,167 @@ import { api, ApiError, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { date } from "@/lib/format";
 import type { Role, Settings, User } from "@/lib/types";
-import { useAuthOptions } from "@/lib/auth-options";
 import { useCan, useMe } from "@/providers/auth";
 
 export default function SettingsPage() {
   const can = useCan();
-  const store = can("settings.manage");
-  const users = can("users.manage");
   return (
     <>
-      <PageHeader title="Settings" description="Store details, billing, rewards and who can sign in." />
-      <div className={store && users ? "grid gap-6 xl:grid-cols-2" : "grid gap-6"}>
-        {store && <StoreSettings />}
-        {users && <UsersCard />}
-      </div>
+      <PageHeader title="Settings" description="How the store appears, how partner points work, and who can sign in." />
+      {can("settings.manage") && <StoreSettings />}
+      {can("users.manage") && <PeopleSection />}
     </>
   );
 }
 
-/** Roles the current user may hand out: only superadmins can grant Superadmin. */
-function useAssignableRoles() {
-  const { data: me } = useMe();
-  const { data } = useQuery({ queryKey: ["roles"], queryFn: () => api.get<Role[]>("/roles") });
-  return (data ?? []).filter((r) => !r.isSuperadmin || me?.isSuperadmin);
-}
-
-function StoreSettings() {
-  const authOptions = useAuthOptions();
-  const qc = useQueryClient();
-  const { data, isLoading, error } = useQuery({ queryKey: ["settings"], queryFn: () => api.get<Settings>("/settings") });
-  const { register, handleSubmit, control } = useForm<Settings>({ values: data });
-  const save = useMutation({
-    mutationFn: (s: Settings) =>
-      api.patch<Settings>("/settings", {
-        storeName: s.storeName,
-        storeAddress: s.storeAddress || null,
-        storePhone: s.storePhone || null,
-        gstin: s.gstin ? s.gstin.toUpperCase() : null,
-        invoicePrefix: s.invoicePrefix.toUpperCase(),
-        taxRate: Number(s.taxRate),
-        roundToNearestRupee: s.roundToNearestRupee,
-        pointValue: Number(s.pointValue),
-        minPayoutPoints: Number(s.minPayoutPoints),
-        cashLimit: Number(s.cashLimit),
-        panRequiredAbove: Number(s.panRequiredAbove),
-        requireHuid: s.requireHuid,
-        huidMinNetWeight: Number(s.huidMinNetWeight),
-        requireRedemptionOtp: s.requireRedemptionOtp,
-        pointsHoldDays: Number(s.pointsHoldDays),
-        tdsRate: Number(s.tdsRate),
-      }),
-    onSuccess: (s) => (qc.setQueryData(["settings"], s), toast.success("Settings saved")),
-  });
-  const err = save.error instanceof ApiError ? save.error : null;
-
-  if (isLoading)
-    return (
-      <Card title="Store" icon={Store}>
-        <Spinner rows={6} label="Loading settings…" />
-      </Card>
-    );
-  if (error) return <ErrorState error={error} />;
-
+/** One group of settings: what it is for on the left, its fields on the right. */
+function SettingsSection({
+  title,
+  description,
+  actions,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <Card title="Store" icon={Store}>
-      <form onSubmit={handleSubmit((s) => save.mutate(s))} className="space-y-4">
-        {save.isError && <Alert tone="danger">{errorMessage(save.error)}</Alert>}
-        <Field label="Store name" required>
-          <Input {...register("storeName", { required: true })} />
-        </Field>
-        <Field label="Address" hint="Printed on invoices.">
-          <Textarea rows={2} {...register("storeAddress")} />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Phone">
-            <MaskedInput mask="phone" {...register("storePhone")} />
-          </Field>
-          <Field label="GSTIN" error={err?.field("gstin")}>
-            <MaskedInput mask="upper" maxLength={15} placeholder="22AAAAA0000A1Z5" {...register("gstin")} />
-          </Field>
-          <Field label="Invoice prefix" required error={err?.field("invoicePrefix")} hint="e.g. INV gives INV/2026-27/00001">
-            <MaskedInput mask="upper" maxLength={12} {...register("invoicePrefix", { required: true })} />
-          </Field>
-          <Field label="GST rate (%)">
-            <Input type="number" step="0.01" min="0" {...register("taxRate")} />
-          </Field>
-        </div>
-        <Controller
-          control={control}
-          name="roundToNearestRupee"
-          render={({ field }) => (
-            <Checkbox label="Round bill totals to the nearest rupee" checked={!!field.value} onCheckedChange={field.onChange} />
-          )}
-        />
-        <h3 className="border-t border-border pt-4 text-sm font-semibold">Partner rewards</h3>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Value of 1 point (₹)" hint="Applies to new payout requests.">
-            <Input type="number" step="0.0001" min="0" {...register("pointValue")} />
-          </Field>
-          <Field label="Minimum payout (points)">
-            <Input type="number" step="0.01" min="0" {...register("minPayoutPoints")} />
-          </Field>
-          <Field label="Points hold period (days)" hint="Return window before earned points become payable.">
-            <Input type="number" step="1" min="0" max="365" {...register("pointsHoldDays")} />
-          </Field>
-          <Field label="TDS on payouts (%)" hint="Confirm the applicable rate with your CA.">
-            <Input type="number" step="0.01" min="0" max="100" {...register("tdsRate")} />
-          </Field>
-        </div>
-        <Controller
-          control={control}
-          name="requireRedemptionOtp"
-          render={({ field }) => (
-            <Checkbox
-              label="Verify the customer's mobile with an SMS OTP before applying a partner code"
-              checked={!!field.value}
-              onCheckedChange={field.onChange}
-            />
-          )}
-        />
-        {authOptions.data && !authOptions.data.smsOtp && (
-          <p className="-mt-2 text-xs text-muted-foreground">
-            SMS isn&apos;t set up yet, so partner codes apply without an OTP until it is.
-          </p>
-        )}
-
-        <h3 className="border-t border-border pt-4 text-sm font-semibold">Compliance</h3>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Daily cash limit per customer (₹)" hint="Cash must stay below this (s.269ST: ₹2,00,000).">
-            <Input type="number" step="1" min="1" {...register("cashLimit")} />
-          </Field>
-          <Field label="PAN required above (₹)" hint="Rule 114B: ₹2,00,000 for jewellery.">
-            <Input type="number" step="1" min="0" {...register("panRequiredAbove")} />
-          </Field>
-          <Field label="HUID needed from (net g)" hint="Gold at or above this weight needs a HUID.">
-            <Input type="number" step="0.001" min="0" {...register("huidMinNetWeight")} />
-          </Field>
-        </div>
-        <Controller
-          control={control}
-          name="requireHuid"
-          render={({ field }) => (
-            <Checkbox label="Require HUID on hallmarked gold" checked={!!field.value} onCheckedChange={field.onChange} />
-          )}
-        />
-        <div className="flex justify-end">
-          <Button type="submit" loading={save.isPending}>
-            Save settings
-          </Button>
-        </div>
-      </form>
-    </Card>
+    <section className="grid gap-5 border-t border-border py-9 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-14">
+      <div>
+        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+        {description && <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{description}</p>}
+        {actions && <div className="mt-4">{actions}</div>}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </section>
   );
 }
 
-function UsersCard() {
+/**
+ * Roles the current user may hand out, mirroring the API: superadmins any; everyone else only roles whose
+ * permissions they hold themselves (never Superadmin).
+ */
+function useAssignableRoles() {
+  const { data: me } = useMe();
+  const { data } = useQuery({ queryKey: ["roles"], queryFn: () => api.get<Role[]>("/roles") });
+  if (me?.isSuperadmin) return data ?? [];
+  const mine = new Set(me?.permissions ?? []);
+  return (data ?? []).filter((r) => !r.isSuperadmin && r.permissions.every((p) => mine.has(p)));
+}
+
+type StoreForm = Pick<
+  Settings,
+  "storeName" | "storeAddress" | "storePhone" | "pointValue" | "minPayoutPoints" | "pointsHoldDays" | "videoCallsPerSlot"
+>;
+
+const toForm = (s: Settings): StoreForm => ({
+  storeName: s.storeName,
+  storeAddress: s.storeAddress ?? "",
+  storePhone: s.storePhone ?? "",
+  pointValue: s.pointValue,
+  minPayoutPoints: s.minPayoutPoints,
+  pointsHoldDays: s.pointsHoldDays,
+  videoCallsPerSlot: s.videoCallsPerSlot,
+});
+
+/** Store details, partner points and the website's booking form. Tax and billing rules live in the store's billing system. */
+function StoreSettings() {
+  const qc = useQueryClient();
+  const { data, isLoading, error } = useQuery({ queryKey: ["settings"], queryFn: () => api.get<Settings>("/settings") });
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { isDirty },
+  } = useForm<StoreForm>({ values: data ? toForm(data) : undefined });
+  const save = useMutation({
+    mutationFn: (f: StoreForm) =>
+      api.patch<Settings>("/settings", {
+        storeName: f.storeName.trim(),
+        storeAddress: f.storeAddress?.trim() || null,
+        storePhone: f.storePhone?.trim() || null,
+        pointValue: Number(f.pointValue),
+        minPayoutPoints: Number(f.minPayoutPoints),
+        pointsHoldDays: Number(f.pointsHoldDays),
+        videoCallsPerSlot: Number(f.videoCallsPerSlot),
+      }),
+    onSuccess: (s) => {
+      qc.setQueryData(["settings"], s);
+      reset(toForm(s));
+      toast.success("Settings saved");
+    },
+  });
+  const err = save.error instanceof ApiError ? save.error : null;
+
+  if (isLoading) return <Spinner rows={6} label="Loading settings…" />;
+  if (error) return <ErrorState error={error} />;
+
+  return (
+    <form onSubmit={handleSubmit((f) => save.mutate(f))}>
+      <SettingsSection title="Store" description="Shown to customers on a partner's offer page, when they scan the partner's QR code.">
+        <div className="grid max-w-2xl gap-5 sm:grid-cols-2">
+          <Field label="Store name" required error={err?.field("storeName")}>
+            <Input {...register("storeName", { required: true })} />
+          </Field>
+          <Field label="Phone" error={err?.field("storePhone")}>
+            <MaskedInput mask="phone" {...register("storePhone")} />
+          </Field>
+          <Field label="Address" className="sm:col-span-2" error={err?.field("storeAddress")}>
+            <Textarea rows={2} {...register("storeAddress")} />
+          </Field>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Partner points"
+        description="What a point is worth and when it can be paid out. Changes apply to new sales and payout requests."
+      >
+        <div className="grid max-w-2xl gap-5 sm:grid-cols-3">
+          <Field label="Value of a point (₹)" error={err?.field("pointValue")}>
+            <Input type="number" step="0.0001" min="0" {...register("pointValue")} />
+          </Field>
+          <Field label="Hold period (days)" hint="Return window before points can be paid." error={err?.field("pointsHoldDays")}>
+            <Input type="number" step="1" min="0" max="365" {...register("pointsHoldDays")} />
+          </Field>
+          <Field label="Minimum payout (points)" error={err?.field("minPayoutPoints")}>
+            <Input type="number" step="0.01" min="0" {...register("minPayoutPoints")} />
+          </Field>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection title="Website" description="The video call booking form on the website.">
+        <Field
+          label="Video calls per time slot"
+          className="max-w-xs"
+          hint="How many customers can book the same time, e.g. one per person taking calls."
+          error={err?.field("videoCallsPerSlot")}
+        >
+          <Input type="number" step="1" min="1" max="20" {...register("videoCallsPerSlot")} />
+        </Field>
+      </SettingsSection>
+
+      {/* Only when something has changed: what is unsaved, and the two ways out. */}
+      {(isDirty || save.isError) && (
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 mt-2 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-background/95 px-4 py-3 shadow-sm backdrop-blur md:bottom-6">
+          <span className="text-sm">
+            {save.isError ? <span className="text-destructive">{errorMessage(save.error)}</span> : "You have unsaved changes."}
+          </span>
+          <div className="ml-auto flex gap-2">
+            <Button type="button" variant="ghost" onClick={() => data && reset(toForm(data))}>
+              Discard
+            </Button>
+            <Button type="submit" loading={save.isPending}>
+              Save changes
+            </Button>
+          </div>
+        </div>
+      )}
+    </form>
+  );
+}
+
+function PeopleSection() {
   const qc = useQueryClient();
   const { data: me } = useMe();
   const [open, setOpen] = useState(false);
@@ -209,12 +215,19 @@ function UsersCard() {
   });
 
   return (
-    <Card
+    <SettingsSection
       title="People with access"
-      icon={UsersRound}
-      padded={false}
+      description={
+        <>
+          Staff logins. What each role can do is set under{" "}
+          <Link href="/roles" className="text-foreground underline-offset-4 hover:underline">
+            Roles &amp; access
+          </Link>
+          .
+        </>
+      }
       actions={
-        <Button size="sm" icon={<UserPlus className="size-4" />} onClick={() => setOpen(true)}>
+        <Button variant="secondary" icon={<UserPlus className="size-4" />} onClick={() => setOpen(true)}>
           Add staff
         </Button>
       }
@@ -222,9 +235,7 @@ function UsersCard() {
       {isLoading ? (
         <TableSkeleton rows={3} columns={4} />
       ) : error ? (
-        <div className="p-4">
-          <ErrorState error={error} />
-        </div>
+        <ErrorState error={error} />
       ) : (
         <Table>
           <thead>
@@ -243,22 +254,12 @@ function UsersCard() {
                   <div className="font-medium">{u.name}</div>
                   <div className="max-w-56 truncate text-xs text-muted-foreground">{u.email}</div>
                   <div className="mt-1 flex flex-wrap gap-1 sm:hidden">
-                    {u.accountType === "PARTNER" ? (
-                      <Badge>Partner</Badge>
-                    ) : (
-                      <Badge tone={u.role?.isSuperadmin ? "gold" : "info"}>{u.role?.name}</Badge>
-                    )}
+                    {u.accountType === "PARTNER" ? <span>Partner</span> : <span>{u.role?.name}</span>}
                     {!u.isActive && <Badge tone="danger">Disabled</Badge>}
                   </div>
                 </Td>
-                <Td className={HIDE_BELOW.sm}>
-                  {u.accountType === "PARTNER" ? (
-                    <Badge>Partner</Badge>
-                  ) : (
-                    <Badge tone={u.role?.isSuperadmin ? "gold" : "info"}>{u.role?.name}</Badge>
-                  )}
-                </Td>
-                <Td className={HIDE_BELOW.md}>{u.totpEnabled ? <Badge tone="success">On</Badge> : <Badge>Off</Badge>}</Td>
+                <Td className={HIDE_BELOW.sm}>{u.accountType === "PARTNER" ? <span>Partner</span> : <span>{u.role?.name}</span>}</Td>
+                <Td className={cn(HIDE_BELOW.md, !u.totpEnabled && "text-muted-foreground")}>{u.totpEnabled ? "On" : "Off"}</Td>
                 <Td className={cn(HIDE_BELOW.lg, "text-muted-foreground")}>{date(u.lastLoginAt)}</Td>
                 <Td className="text-right">
                   {u.id !== me?.id && (!u.role?.isSuperadmin || me?.isSuperadmin) && (
@@ -298,7 +299,7 @@ function UsersCard() {
         loading={toggle.isPending}
         onConfirm={() => disableFor && toggle.mutate(disableFor)}
       />
-    </Card>
+    </SettingsSection>
   );
 }
 

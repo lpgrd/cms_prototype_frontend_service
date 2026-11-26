@@ -2,14 +2,14 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { CalendarDays, Coins, IndianRupee, LayoutDashboard, Sparkles, TrendingUp, Users } from "lucide-react";
+import { LayoutDashboard } from "lucide-react";
 import { AnimatedNumber } from "@/components/animated-number";
 import { ColumnChart } from "@/components/charts/column-chart";
-import { useMe } from "@/providers/auth";
+import { useCan, useMe } from "@/providers/auth";
 import { Card, Empty, ErrorState, PageHeader, PageSkeleton, Stat, Table, Td, Th } from "@/components/ui";
 import { api } from "@/lib/api";
 import { inrShort, number, plural, points } from "@/lib/format";
-import type { DashboardSummary } from "@/lib/types";
+import type { DashboardSummary, Paginated } from "@/lib/types";
 
 /** Last six calendar months, so months with no sales still show as empty columns. */
 function lastSixMonths() {
@@ -56,59 +56,57 @@ export default function DashboardPage() {
     <>
       <PageHeader
         title={`${greeting()}, ${me?.name.split(" ")[0] ?? ""}`}
-        description={`It's ${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}. Here's how the store is doing.`}
+        description={new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
       />
 
       {nothingShared && (
-        <Card>
-          <Empty
-            icon={LayoutDashboard}
-            title="No dashboard widgets are shared with your role"
-            description="Ask a superadmin to share the widgets you need under Roles & access."
-          />
-        </Card>
+        <Empty
+          icon={LayoutDashboard}
+          title="No dashboard figures are shared with your role"
+          description="Ask a superadmin to share the ones you need under Roles & access."
+        />
       )}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-[1.7fr_1fr_1fr_1fr]">
         {sales && (
           <>
+            <div className="col-span-2 lg:col-span-1">
+              <Stat
+                label="Sales this month"
+                accent
+                value={<AnimatedNumber value={sales.month.revenue} format={inrShort} />}
+                sub={`${plural(sales.month.bills, "sale")}, ${inrShort(sales.month.discounts)} in partner discounts`}
+              />
+            </div>
             <Stat
-              label="Sales today"
-              icon={IndianRupee}
+              label="Today"
               value={<AnimatedNumber value={sales.today.revenue} format={inrShort} />}
               sub={plural(sales.today.bills, "sale")}
-            />
-            <Stat
-              label="Sales this month"
-              icon={CalendarDays}
-              value={<AnimatedNumber value={sales.month.revenue} format={inrShort} />}
-              sub={`${plural(sales.month.bills, "sale")}, ${inrShort(sales.month.discounts)} in discounts`}
             />
           </>
         )}
         {customers && (
           <Stat
             label="Customers"
-            icon={Users}
             value={<AnimatedNumber value={customers.total} format={(v) => number(Math.round(v))} />}
-            sub={`${customers.newThisMonth} new this month, ${customers.acquiredViaInfluencers} through partners`}
+            sub={`${customers.newThisMonth} new this month`}
           />
         )}
         {owed && (
           <Stat
-            label="Points owed"
-            icon={Coins}
+            label="Owed to partners"
             value={<AnimatedNumber value={owed.liability} format={inrShort} />}
-            sub={`${points(owed.pointsOutstanding)} payable, ${points(owed.pointsOnHold)} on hold, ${plural(owed.pendingPayouts.count, "payout")} pending`}
-            accent
+            sub={`${points(Math.round(owed.pointsOutstanding))} payable`}
           />
         )}
       </div>
 
+      <NeedsYou payouts={owed?.pendingPayouts.count ?? 0} />
+
       {(sales || influencers) && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-5">
+        <div className="mt-12 grid gap-x-12 gap-y-12 lg:grid-cols-5">
           {sales && (
-            <Card title="Revenue, last 6 months" icon={TrendingUp} className={influencers ? "lg:col-span-3" : "lg:col-span-5"}>
+            <Card title="Sales by month" className={influencers ? "lg:col-span-3" : "lg:col-span-5"}>
               <ColumnChart data={chart} format={inrShort} ariaLabel="Monthly revenue for the last six months" />
             </Card>
           )}
@@ -116,12 +114,11 @@ export default function DashboardPage() {
           {influencers && (
             <Card
               title="Top partners this month"
-              icon={Sparkles}
               className={sales ? "lg:col-span-2" : "lg:col-span-5"}
               padded={false}
               actions={
-                <Link href="/partners" className="text-xs text-primary hover:underline">
-                  View all
+                <Link href="/partners" className="text-sm text-primary hover:underline">
+                  All partners
                 </Link>
               }
             >
@@ -143,7 +140,7 @@ export default function DashboardPage() {
                     {influencers.topThisMonth.map((i) => (
                       <tr key={i.id}>
                         <Td>
-                          <Link href={`/partners/${i.id}`} className="font-medium hover:text-primary">
+                          <Link href={`/partners/${i.id}`} className="font-medium hover:text-primary hover:underline">
                             {i.name}
                           </Link>
                           <div className="text-xs text-muted-foreground">{points(i.points)}</div>
@@ -160,5 +157,35 @@ export default function DashboardPage() {
         </div>
       )}
     </>
+  );
+}
+
+/** Things waiting on someone at the store; only shown when there is something to do. */
+function NeedsYou({ payouts }: { payouts: number }) {
+  const can = useCan();
+  const calls = useQuery({
+    queryKey: ["video-calls", "to-confirm"],
+    queryFn: () => api.get<Paginated<unknown>>("/video-calls", { status: "REQUESTED", limit: 1 }),
+    enabled: can("videocalls.view") || can("videocalls.manage"),
+  });
+  const items = [
+    payouts > 0 && can("payouts.manage") && { href: "/payouts", text: `${plural(payouts, "payout")} waiting for approval` },
+    (calls.data?.total ?? 0) > 0 && { href: "/video-calls", text: `${plural(calls.data!.total, "video call")} to confirm` },
+  ].filter(Boolean) as { href: string; text: string }[];
+  if (!items.length) return null;
+  return (
+    <section aria-label="Needs you" className="mt-10 border-t border-border pt-5">
+      <h2 className="text-base font-semibold tracking-tight">Needs you</h2>
+      <ul className="mt-3 space-y-2">
+        {items.map((i) => (
+          <li key={i.href}>
+            <Link href={i.href} className="inline-flex items-center gap-2 text-sm hover:text-primary hover:underline">
+              <span aria-hidden className="size-1.5 rounded-full bg-primary" />
+              {i.text}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

@@ -12,6 +12,7 @@ import {
   Settings,
   Sparkles,
   Users,
+  Video,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -41,6 +42,7 @@ export const NAV: NavItem[] = [
   { group: "Store", href: "/billing", label: "New bill", icon: ScanLine, anyOf: ["billing.create"], off: !FULL_BILLING },
   { group: "Store", href: "/transactions", label: "Bills", icon: Receipt, anyOf: ["bills.view"], off: !FULL_BILLING },
   { group: "Store", href: "/customers", label: "Customers", icon: Users, anyOf: ["customers.view", "customers.edit"] },
+  { group: "Store", href: "/video-calls", label: "Video calls", icon: Video, anyOf: ["videocalls.view", "videocalls.manage"] },
   { group: "Growth", href: "/campaigns", label: "Campaigns", icon: BadgePercent, anyOf: ["campaigns.view", "campaigns.manage"] },
   { group: "Growth", href: "/partners", label: "Partners", icon: Handshake, anyOf: ["influencers.view", "influencers.manage"] },
   { group: "Growth", href: "/payouts", label: "Payouts", icon: Wallet, anyOf: ["payouts.view", "payouts.manage"] },
