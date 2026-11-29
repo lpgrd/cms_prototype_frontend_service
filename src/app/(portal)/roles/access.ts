@@ -42,6 +42,17 @@ export const AREAS: Area[] = [
     extras: [],
   },
   {
+    name: "Ad boards",
+    about: "Boards recorded in the field with the mobile app",
+    levels: [
+      NONE,
+      { label: "View", keys: ["adboards.view"] },
+      { label: "Record", keys: ["adboards.view", "adboards.record"] },
+      { label: "Manage", keys: ["adboards.view", "adboards.record", "adboards.manage"] },
+    ],
+    extras: [],
+  },
+  {
     name: "Campaigns",
     about: "Offers and partner QR codes",
     levels: [NONE, { label: "View", keys: ["campaigns.view"] }, { label: "Manage", keys: ["campaigns.view", "campaigns.manage"] }],

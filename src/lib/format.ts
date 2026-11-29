@@ -26,6 +26,25 @@ export function time(v: string | Date | null | undefined) {
   return new Date(v).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 }
 
+/** The store's timezone: field records are shown in store time wherever the viewer is. */
+export const STORE_TIME_ZONE = "Asia/Kolkata";
+
+/** dateTime in the store's timezone. */
+export function storeDateTime(v: string | Date | null | undefined) {
+  if (!v) return "—";
+  return new Date(v).toLocaleString("en-IN", {
+    timeZone: STORE_TIME_ZONE,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** GPS accuracy, "±4 m". */
+export const metres = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `±${num.format(Math.round(v))} m`);
+
 export function dateTime(v: string | Date | null | undefined) {
   if (!v) return "—";
   return new Date(v).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });

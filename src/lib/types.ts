@@ -21,6 +21,9 @@ export type Permission =
   | "payouts.manage"
   | "videocalls.view"
   | "videocalls.manage"
+  | "adboards.view"
+  | "adboards.record"
+  | "adboards.manage"
   | "reports.view"
   | "audit.view"
   | "settings.manage"
@@ -566,3 +569,40 @@ export interface VideoCallBooking {
   handledAt: string | null;
   createdAt: string;
 }
+
+export type AdBoardStatus = "ACTIVE" | "REMOVED";
+
+/** An advertising board recorded in the field from the mobile app (GPS fix + photo). */
+export interface AdBoard {
+  id: string;
+  /** e.g. "AB-12". */
+  reference: string;
+  name: string;
+  notes: string | null;
+  /** WGS84 decimal degrees. */
+  latitude: number;
+  longitude: number;
+  /** Horizontal accuracy in metres. */
+  accuracy: number | null;
+  /** Metres above the WGS84 ellipsoid. */
+  altitude: number | null;
+  altitudeAccuracy: number | null;
+  /** When the GPS fix was taken on the phone. */
+  capturedAt: string;
+  /** Android said the location came from a mock-location app. */
+  isMocked: boolean;
+  status: AdBoardStatus;
+  hasPhoto: boolean;
+  photoUploadedAt: string | null;
+  googleMapsUrl: string;
+  device: string | null;
+  recordedBy?: { id: string; name: string };
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A board as the map needs it. */
+export type AdBoardPin = Pick<
+  AdBoard,
+  "id" | "reference" | "name" | "latitude" | "longitude" | "accuracy" | "status" | "capturedAt" | "hasPhoto" | "googleMapsUrl"
+>;

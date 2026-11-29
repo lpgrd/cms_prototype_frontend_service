@@ -16,7 +16,8 @@ const csp = [
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
   // QR codes and 2FA images are data: URLs; the QR scanner draws camera frames to blob: URLs.
-  "img-src 'self' data: blob:",
+  // The ad boards map loads OpenStreetMap tiles.
+  "img-src 'self' data: blob: https://tile.openstreetmap.org",
   "font-src 'self' data:",
   "connect-src 'self'",
   "media-src 'self' blob:",
