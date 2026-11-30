@@ -1,10 +1,12 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Users } from "lucide-react";
+import { Upload, Users } from "lucide-react";
 import Link from "next/link";
 import { EntityFilter, FilterBar, ListEmpty, ListPagination, SortableTh } from "@/components/list-controls";
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { Badge, Card, ErrorState, HIDE_BELOW, PageHeader, SelectInput, Table, TableSkeleton, Td, Th } from "@/components/ui";
+import { buttonVariants } from "@/components/ui/button";
 import { useListState } from "@/hooks/use-list-state";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
@@ -13,7 +15,7 @@ import type { Customer, Paginated } from "@/lib/types";
 import { useCan } from "@/providers/auth";
 import { CustomerFormButton } from "./customer-form";
 
-const FILTERS = ["source", "acquiredViaInfluencerId", "occasionWithinDays", "marketingConsent", "minSpend"] as const;
+const FILTERS = ["source", "city", "acquiredViaInfluencerId", "occasionWithinDays", "marketingConsent", "minSpend"] as const;
 
 // The list shows customer details only; spend and purchase history live on each customer's page.
 export default function CustomersPage() {
@@ -34,10 +36,20 @@ export default function CustomersPage() {
       <PageHeader
         title="Customers"
         description="Everyone who has bought from the store. Open a customer for their purchases and offers used."
-        actions={can("customers.edit") && <CustomerFormButton />}
+        actions={
+          <>
+            {can("customers.import") && (
+              <Link href="/customers/import" className={buttonVariants({ variant: "outline" })}>
+                <Upload aria-hidden />
+                Import
+              </Link>
+            )}
+            {can("customers.edit") && <CustomerFormButton />}
+          </>
+        }
       />
       <Card padded={false}>
-        <FilterBar list={list} placeholder="Name, mobile or email">
+        <FilterBar list={list} placeholder="Name, mobile, email or family member">
           <SelectInput
             className="sm:w-36"
             aria-label="Source"
@@ -45,9 +57,10 @@ export default function CustomersPage() {
             onValueChange={(v) => list.setFilters({ source: v, ...(v && v !== "INFLUENCER" ? { acquiredViaInfluencerId: "" } : {}) })}
             options={[
               { value: "", label: "All sources" },
-              ...["WALK_IN", "INFLUENCER", "REFERRAL", "ONLINE", "OTHER"].map((s) => ({ value: s, label: sourceLabel(s) })),
+              ...["WALK_IN", "INFLUENCER", "REFERRAL", "ONLINE", "OTHER", "IMPORT"].map((s) => ({ value: s, label: sourceLabel(s) })),
             ]}
           />
+          <CityFilter value={f.city} onChange={(v) => list.setFilter("city", v)} />
           {(!f.source || f.source === "INFLUENCER") && (
             <EntityFilter
               path="/influencers"
@@ -174,5 +187,46 @@ export default function CustomersPage() {
         )}
       </Card>
     </>
+  );
+}
+
+type CityOption = { city: string; count: number };
+
+/**
+ * Every city customers live in, busiest first, with how many customers each has; type to narrow the list. The server
+ * matches the chosen city regardless of case and spacing, so "KOPPA" and "Koppa" are one town.
+ */
+function CityFilter({ value, onChange }: { value: string; onChange: (city: string) => void }) {
+  const { data } = useQuery({
+    queryKey: ["customers", "cities"],
+    queryFn: () => api.get<CityOption[]>("/customers/cities"),
+    staleTime: 5 * 60_000,
+  });
+  const items = data ?? [];
+  const current = value ? (items.find((c) => c.city.toLowerCase() === value.toLowerCase()) ?? { city: value, count: 0 }) : null;
+
+  return (
+    <Combobox<CityOption>
+      items={items}
+      value={current}
+      onValueChange={(c) => onChange(c?.city ?? "")}
+      itemToStringLabel={(c) => c.city}
+      isItemEqualToValue={(a, b) => a.city === b.city}
+    >
+      <ComboboxInput placeholder="All cities" aria-label="City" showClear={!!value} className="w-full sm:w-44" />
+      <ComboboxContent>
+        <ComboboxEmpty>No such city</ComboboxEmpty>
+        <ComboboxList>
+          {(c: CityOption) => (
+            <ComboboxItem key={c.city} value={c}>
+              <span className="flex w-full items-center justify-between gap-3">
+                <span className="truncate">{c.city}</span>
+                <span className="tabular text-xs text-muted-foreground">{c.count.toLocaleString("en-IN")}</span>
+              </span>
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   );
 }

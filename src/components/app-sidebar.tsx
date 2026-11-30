@@ -17,7 +17,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { canSee, NAV, NAV_GROUPS, navItemFor } from "@/components/layout/nav";
+import { highlightedNavFor, listedNav, NAV_GROUPS } from "@/components/layout/nav";
 import type { Me } from "@/lib/types";
 import { homeFor, roleLabel, useLogout } from "@/providers/auth";
 
@@ -27,7 +27,7 @@ export function AppSidebar({ user }: { user: Me }) {
   const { isMobile, setOpenMobile } = useSidebar();
   const closeOnMobile = () => isMobile && setOpenMobile(false);
 
-  const items = NAV.filter((n) => canSee(user, n));
+  const items = listedNav(user);
   const groups = NAV_GROUPS.map((group) => ({ group, items: items.filter((i) => i.group === group) })).filter((g) => g.items.length > 0);
 
   return (
@@ -57,7 +57,7 @@ export function AppSidebar({ user }: { user: Me }) {
                 {items.map(({ href, label, icon: Icon }) => (
                   <SidebarMenuItem key={href}>
                     <SidebarMenuButton
-                      isActive={navItemFor(pathname)?.href === href}
+                      isActive={highlightedNavFor(pathname)?.href === href}
                       tooltip={label}
                       render={<Link href={href} onClick={closeOnMobile} />}
                     >

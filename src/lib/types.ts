@@ -12,6 +12,7 @@ export type Permission =
   | "customers.view"
   | "customers.edit"
   | "customers.export"
+  | "customers.import"
   | "campaigns.view"
   | "campaigns.manage"
   | "influencers.view"
@@ -73,7 +74,7 @@ export interface Me extends User {
   permissions: Permission[];
 }
 
-export type CustomerSource = "WALK_IN" | "INFLUENCER" | "REFERRAL" | "ONLINE" | "OTHER";
+export type CustomerSource = "WALK_IN" | "INFLUENCER" | "REFERRAL" | "ONLINE" | "OTHER" | "IMPORT";
 export type Gender = "FEMALE" | "MALE" | "OTHER";
 
 export interface Customer {
@@ -86,6 +87,9 @@ export interface Customer {
   anniversaryDate: string | null;
   address: string | null;
   city: string | null;
+  state: string | null;
+  /** As on the store's records, e.g. "W/O S N SHIVARAM". */
+  relation: string | null;
   pincode: string | null;
   tags: string[];
   notes: string | null;
@@ -119,7 +123,89 @@ export interface Customer360 {
   redemptions: (Redemption & { campaign: Campaign; influencer: Influencer })[];
   consentHistory: ConsentEvent[];
   contacts: CustomerContact[];
+  relatives: CustomerRelative[];
 }
+
+export type Relationship = "FAMILY" | "PARENT" | "SPOUSE" | "CHILD" | "SIBLING" | "OTHER";
+
+/** Someone tracked under a customer's number (a customer's mobile is unique, so family sharing a phone live here). */
+export interface CustomerRelative {
+  id: string;
+  name: string;
+  relationship: Relationship;
+  relation: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  notes: string | null;
+  importId: string | null;
+  createdAt: string;
+}
+
+// ---- Customer import (see backend modules/customer-imports) ----
+
+export type ImportStatus = "PREVIEW" | "RUNNING" | "COMPLETED" | "FAILED" | "DISCARDED";
+export type ConflictAction = "SAME_PERSON" | "RELATIVE" | "SKIP";
+export type ImportField = "name" | "mobile" | "relation" | "address" | "city" | "state";
+
+export interface ImportResult {
+  created: number;
+  familyMembers: number;
+  updated: number;
+  skipped: number;
+  duplicates: number;
+  errors: number;
+}
+
+export interface ImportSampleRow {
+  row: number;
+  name: string;
+  mobile: string | null;
+  relation: string;
+  address: string;
+  city: string;
+  state: string;
+}
+
+export interface ImportConflict {
+  row: number;
+  name: string;
+  mobile: string;
+  relation: string;
+  address: string;
+  city: string;
+  state: string;
+  existing: { id: string; name: string; mobile: string; address: string | null; city: string | null; matchedBy: "mobile" | "other number" };
+  suggestion: ConflictAction;
+}
+
+export interface CustomerImport {
+  id: string;
+  fileName: string;
+  status: ImportStatus;
+  columns: Partial<Record<ImportField, string>>;
+  createdAt: string;
+  completedAt: string | null;
+  progress: number;
+  total: number;
+  result: ImportResult | null;
+  error: string | null;
+  /** Only while status is PREVIEW. */
+  summary?: {
+    rows: number;
+    newCustomers: number;
+    familyMembers: number;
+    sharedNumbers: number;
+    duplicates: number;
+    conflicts: number;
+    errors: number;
+  };
+  sample?: ImportSampleRow[];
+  errors?: { row: number; name: string; mobile: string; errors: string[] }[];
+  conflicts?: ImportConflict[];
+}
+
+export type ImportListItem = Pick<CustomerImport, "id" | "createdAt" | "fileName" | "status" | "result" | "error" | "completedAt">;
 
 export type ContactType = "PHONE" | "EMAIL";
 
@@ -591,6 +677,10 @@ export interface AdBoard {
   capturedAt: string;
   /** Android said the location came from a mock-location app. */
   isMocked: boolean;
+  /** How the position was captured in the field: the phone's GPS, or a Plus Code typed in. */
+  locationSource: "GPS" | "PLUS_CODE";
+  /** The position's Plus Code as Google Maps shows it, e.g. "7J4VGPX2+X2" (null from older app versions). */
+  plusCode: string | null;
   status: AdBoardStatus;
   hasPhoto: boolean;
   photoUploadedAt: string | null;

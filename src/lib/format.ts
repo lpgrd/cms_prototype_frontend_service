@@ -63,7 +63,17 @@ export function toLocalInput(v: string | null | undefined) {
 }
 
 /** How a customer came to the store. Partner-referred customers are stored as INFLUENCER. */
-export const sourceLabel = (source: string) => (source === "INFLUENCER" ? "Partner" : titleCase(source));
+export const sourceLabel = (source: string) => (source === "INFLUENCER" ? "Partner" : source === "IMPORT" ? "Imported" : titleCase(source));
+
+export const RELATIONSHIPS = [
+  { value: "FAMILY", label: "Family member" },
+  { value: "PARENT", label: "Parent" },
+  { value: "SPOUSE", label: "Spouse" },
+  { value: "CHILD", label: "Child" },
+  { value: "SIBLING", label: "Sibling" },
+  { value: "OTHER", label: "Other" },
+] as const;
+export const relationshipLabel = (r: string) => RELATIONSHIPS.find((x) => x.value === r)?.label ?? titleCase(r);
 
 export const PARTNER_TYPES = [
   { value: "INFLUENCER", label: "Influencer" },

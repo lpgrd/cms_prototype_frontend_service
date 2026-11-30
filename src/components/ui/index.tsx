@@ -306,6 +306,11 @@ const statusTones: Record<string, Tone> = {
   CANCELLED: "danger",
   REJECTED: "danger",
   REVERSED: "danger",
+  // Customer imports
+  PREVIEW: "warning",
+  RUNNING: "info",
+  FAILED: "danger",
+  DISCARDED: "neutral",
 };
 
 // Status is never conveyed by colour alone: every status carries an icon and its name.
@@ -326,6 +331,10 @@ const statusIcons: Record<string, LucideIcon> = {
   CANCELLED: XCircle,
   REJECTED: XCircle,
   REVERSED: RotateCcw,
+  PREVIEW: Clock3,
+  RUNNING: Clock3,
+  FAILED: XCircle,
+  DISCARDED: Ban,
 };
 
 export function StatusBadge({ status }: { status: string }) {

@@ -12,6 +12,7 @@ import {
   ScrollText,
   Settings,
   Sparkles,
+  Upload,
   Users,
   Video,
   Wallet,
@@ -33,6 +34,8 @@ export interface NavItem {
   partner?: true;
   /** Switched off for everyone (see lib/features.ts); its pages are not reachable either. */
   off?: boolean;
+  /** Not listed in the navigation; only sets who may open the page (reached from a button on its section). */
+  hidden?: true;
 }
 
 export const NAV: NavItem[] = [
@@ -42,6 +45,8 @@ export const NAV: NavItem[] = [
   { group: "Store", href: "/sales", label: "Sales", icon: ReceiptIndianRupee, anyOf: ["bills.view"] },
   { group: "Store", href: "/billing", label: "New bill", icon: ScanLine, anyOf: ["billing.create"], off: !FULL_BILLING },
   { group: "Store", href: "/transactions", label: "Bills", icon: Receipt, anyOf: ["bills.view"], off: !FULL_BILLING },
+  // Listed before /customers so importing needs its own permission (see canAccess); opened from the Customers page.
+  { group: "Store", href: "/customers/import", label: "Import customers", icon: Upload, anyOf: ["customers.import"], hidden: true },
   { group: "Store", href: "/customers", label: "Customers", icon: Users, anyOf: ["customers.view", "customers.edit"] },
   { group: "Store", href: "/video-calls", label: "Video calls", icon: Video, anyOf: ["videocalls.view", "videocalls.manage"] },
   {
@@ -81,4 +86,11 @@ export const canAccess = (me: Viewer, pathname: string) => {
 /** The nav entry a page belongs to: the first whose path it is in, so /sales/new is "Partner sale", not "Sales". */
 export const navItemFor = (pathname: string) => NAV.find((n) => pathname === n.href || pathname.startsWith(`${n.href}/`));
 
-export const firstAccessibleHref = (me: Viewer) => NAV.find((n) => canSee(me, n))?.href ?? "/account";
+export const firstAccessibleHref = (me: Viewer) => NAV.find((n) => !n.hidden && canSee(me, n))?.href ?? "/account";
+
+/** The listed entry to highlight for a page (a hidden page highlights its section, e.g. /customers/import → Customers). */
+export const highlightedNavFor = (pathname: string) =>
+  NAV.find((n) => !n.hidden && (pathname === n.href || pathname.startsWith(`${n.href}/`)));
+
+/** Entries shown in the sidebar and tab bar. */
+export const listedNav = (me: Viewer) => NAV.filter((n) => !n.hidden && canSee(me, n));

@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { useMe } from "@/providers/auth";
 import { ActivityBar } from "./activity-bar";
 import { NavigationHistoryProvider } from "./back-button";
-import { canAccess, canSee, NAV, navItemFor } from "./nav";
+import { canAccess, highlightedNavFor, listedNav, navItemFor } from "./nav";
 
 /** Portal frame: sidebar on larger screens; on phones a slim top bar and a bottom tab bar for the counter. */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -60,8 +60,10 @@ export function AppShell({ children }: { children: ReactNode }) {
  */
 function TabBar({ user, pathname }: { user: Me; pathname: string }) {
   const { setOpenMobile } = useSidebar();
-  const current = navItemFor(pathname)?.href;
-  const tabs = NAV.filter((n) => canSee(user, n) && n.href !== "/dashboard").slice(0, 4);
+  const current = highlightedNavFor(pathname)?.href;
+  const tabs = listedNav(user)
+    .filter((n) => n.href !== "/dashboard")
+    .slice(0, 4);
   return (
     <nav
       aria-label="Main"

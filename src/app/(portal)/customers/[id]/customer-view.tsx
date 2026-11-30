@@ -34,6 +34,7 @@ import type { Customer, Customer360, Paginated, PartnerSale, Transaction } from 
 import { useCan } from "@/providers/auth";
 import { CustomerFormButton } from "../customer-form";
 import { ContactsCard } from "./contacts-card";
+import { FamilyCard } from "./family-card";
 
 export function CustomerView() {
   const { id } = useParams<{ id: string }>();
@@ -177,14 +178,17 @@ export function CustomerView() {
 
         <div className="space-y-10">
           <ContactsCard customerId={c.id} contacts={data.contacts} editable={can("customers.edit")} />
+          <FamilyCard customerId={c.id} relatives={data.relatives ?? []} editable={can("customers.edit")} />
           <ConsentCard customer={c} history={data.consentHistory} />
 
           <Card title="Profile" icon={IdCard}>
             <DefinitionList
               items={(
                 [
+                  ["Relation", c.relation],
                   ["Gender", c.gender ? titleCase(c.gender) : null],
                   ["City", [c.city, c.pincode].filter(Boolean).join(" ") || null],
+                  ["State", c.state],
                   ["PAN", c.panNumber && <SecretValue value={c.panNumber} kind="pan" />],
                   ["Added", date(c.createdAt)],
                 ] as [string, ReactNode][]

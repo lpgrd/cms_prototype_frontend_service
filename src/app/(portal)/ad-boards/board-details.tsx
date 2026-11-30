@@ -168,6 +168,19 @@ export function BoardDetails({ id, manage, onClose }: { id: string; manage: bool
                 {coord(board.latitude)}, {coord(board.longitude)}
                 <CopyButton text={`${coord(board.latitude)}, ${coord(board.longitude)}`} label="Copy coordinates" />
               </dd>
+              {board.plusCode && (
+                <>
+                  <dt className="text-muted-foreground">Plus Code</dt>
+                  <dd className="tabular flex items-center gap-1 font-mono">
+                    {board.plusCode}
+                    <CopyButton text={board.plusCode} label="Copy Plus Code" />
+                  </dd>
+                </>
+              )}
+              <dt className="text-muted-foreground">Location from</dt>
+              <dd>
+                {board.locationSource === "PLUS_CODE" ? "A Plus Code typed in on site (the centre of its ~14 m square)" : "The phone's GPS"}
+              </dd>
               <dt className="text-muted-foreground">Accuracy</dt>
               <dd className="tabular">{metres(board.accuracy)}</dd>
               <dt className="text-muted-foreground">Altitude</dt>

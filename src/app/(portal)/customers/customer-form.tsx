@@ -32,6 +32,8 @@ interface Form {
   anniversaryDate: string;
   address: string;
   city: string;
+  state: string;
+  relation: string;
   pincode: string;
   source: string;
   tags: string;
@@ -50,6 +52,8 @@ const toForm = (c?: Customer): Form => ({
   anniversaryDate: c?.anniversaryDate ?? "",
   address: c?.address ?? "",
   city: c?.city ?? "",
+  state: c?.state ?? "",
+  relation: c?.relation ?? "",
   pincode: c?.pincode ?? "",
   source: c?.source ?? "WALK_IN",
   tags: c?.tags.join(", ") ?? "",
@@ -93,6 +97,8 @@ export function CustomerFormButton({ customer, compact }: { customer?: Customer;
         anniversaryDate: orNull(f.anniversaryDate),
         address: orNull(f.address),
         city: orNull(f.city),
+        state: orNull(f.state),
+        relation: orNull(f.relation),
         pincode: orNull(f.pincode),
         source: f.source,
         tags: f.tags
@@ -162,6 +168,9 @@ export function CustomerFormButton({ customer, compact }: { customer?: Customer;
           <Field label="Name" required error={err?.field("name")}>
             <Input {...register("name", { required: true })} />
           </Field>
+          <Field label="Relation" error={err?.field("relation")} hint="S/O, D/O, W/O or C/O, e.g. W/O S N Shivaram">
+            <Input maxLength={80} {...register("relation")} />
+          </Field>
           {!customer && (
             <Field label="Email" error={err?.field("email")}>
               <Input type="email" {...register("email")} />
@@ -192,6 +201,9 @@ export function CustomerFormButton({ customer, compact }: { customer?: Customer;
           <Field label="City">
             <Input {...register("city")} />
           </Field>
+          <Field label="State" error={err?.field("state")}>
+            <Input maxLength={60} {...register("state")} />
+          </Field>
           <Field label="Pincode" error={err?.field("pincode")}>
             <MaskedInput mask="digits" maxLength={6} {...register("pincode")} />
           </Field>
@@ -202,7 +214,10 @@ export function CustomerFormButton({ customer, compact }: { customer?: Customer;
             <FormSelect
               control={control}
               name="source"
-              options={["WALK_IN", "INFLUENCER", "REFERRAL", "ONLINE", "OTHER"].map((s) => ({ value: s, label: sourceLabel(s) }))}
+              // "Imported" is set by the import, not chosen; it stays listed for customers who came that way.
+              options={["WALK_IN", "INFLUENCER", "REFERRAL", "ONLINE", "OTHER", ...(customer?.source === "IMPORT" ? ["IMPORT"] : [])].map(
+                (s) => ({ value: s, label: sourceLabel(s) }),
+              )}
             />
           </Field>
           <Field label="Tags" hint="Comma separated, e.g. bridal, VIP">

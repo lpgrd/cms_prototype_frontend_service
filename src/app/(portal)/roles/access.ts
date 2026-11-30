@@ -33,7 +33,10 @@ export const AREAS: Area[] = [
     name: "Customers",
     about: "Profiles, contacts and purchase history",
     levels: [NONE, { label: "View", keys: ["customers.view"] }, { label: "Edit", keys: ["customers.view", "customers.edit"] }],
-    extras: [{ key: "customers.export", label: "Export a customer's data (DPDP request)", short: "can export data" }],
+    extras: [
+      { key: "customers.export", label: "Export a customer's data (DPDP request)", short: "can export data" },
+      { key: "customers.import", label: "Import customers from a spreadsheet", short: "can import" },
+    ],
   },
   {
     name: "Video calls",
