@@ -5,6 +5,7 @@ import {
   HandCoins,
   KeyRound,
   MapPinned,
+  Smartphone,
   LayoutDashboard,
   Receipt,
   ReceiptIndianRupee,
@@ -56,6 +57,8 @@ export const NAV: NavItem[] = [
     icon: MapPinned,
     anyOf: ["adboards.view", "adboards.record", "adboards.manage"],
   },
+  // The field app (src/app/field): its own full-screen page, so it is only a link here, not guarded by the portal shell.
+  { group: "Growth", href: "/field", label: "Field app", icon: Smartphone, anyOf: ["adboards.record", "adboards.manage"] },
   { group: "Growth", href: "/campaigns", label: "Campaigns", icon: BadgePercent, anyOf: ["campaigns.view", "campaigns.manage"] },
   { group: "Growth", href: "/partners", label: "Partners", icon: Handshake, anyOf: ["influencers.view", "influencers.manage"] },
   { group: "Growth", href: "/payouts", label: "Payouts", icon: Wallet, anyOf: ["payouts.view", "payouts.manage"] },

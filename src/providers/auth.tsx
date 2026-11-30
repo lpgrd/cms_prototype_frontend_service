@@ -36,7 +36,17 @@ export function useLogout() {
   }, [qc, router, me?.accountType]);
 }
 
-/** Landing page after sign-in: the first section the user's role can open. */
-export const homeFor = (me: Me) => firstAccessibleHref(me);
+/** Permissions of field-only work: recording ad boards and seeing them. */
+const FIELD_PERMISSIONS = new Set<string>(["adboards.view", "adboards.record"]);
+
+/** Someone whose role covers only field work (e.g. the built-in Field staff role): they land in the field app. */
+export const isFieldOnly = (me: Pick<Me, "accountType" | "isSuperadmin" | "permissions">) =>
+  me.accountType === "INTERNAL" &&
+  !me.isSuperadmin &&
+  me.permissions.includes("adboards.record") &&
+  me.permissions.every((p) => FIELD_PERMISSIONS.has(p));
+
+/** Landing page after sign-in: the field app for field-only roles, else the first section the user's role can open. */
+export const homeFor = (me: Me) => (isFieldOnly(me) ? "/field" : firstAccessibleHref(me));
 
 export const roleLabel = (me: Pick<Me, "accountType" | "role">) => (me.accountType === "PARTNER" ? "Partner" : (me.role?.name ?? "—"));

@@ -48,12 +48,14 @@ export default function BoardMap({ boards, onOpen }: { boards: AdBoardPin[]; onO
         const removed = b.status === "REMOVED";
         return (
           <CircleMarker
-            key={b.id}
+            // Leaflet applies a class only when it creates the marker (react-leaflet's pathOptions go through setStyle,
+            // which ignores className), so it is passed directly, and the key changes with the status to re-create it.
+            key={`${b.id}-${b.status}`}
+            className={removed ? "fill-background stroke-muted-foreground" : "fill-primary stroke-background"}
             center={[b.latitude, b.longitude]}
             radius={9}
             pathOptions={{
-              // Colours come from the theme through CSS classes (SVG attributes can't read CSS variables).
-              className: removed ? "stroke-muted-foreground fill-background" : "stroke-background fill-primary",
+              // Colours come from the theme through the className above (SVG attributes can't read CSS variables).
               weight: 2,
               fillOpacity: removed ? 0.6 : 0.95,
               dashArray: removed ? "3 3" : undefined,

@@ -19,7 +19,8 @@ const csp = [
   // The ad boards map loads OpenStreetMap tiles.
   "img-src 'self' data: blob: https://tile.openstreetmap.org",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  // The field app's service worker (public/field-sw.js) caches the map tiles it fetches.
+  "connect-src 'self' https://tile.openstreetmap.org",
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
   "frame-src 'none'",
@@ -35,14 +36,19 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // The portal is never embedded in another site.
   { key: "X-Frame-Options", value: "DENY" },
-  // Camera stays available to this site only: the partner-code QR scanner uses it.
-  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=()" },
+  // Camera and location stay available to this site only: the partner-code QR scanner and the field app (/field)
+  // use the camera; the field app reads GPS to record where ad boards stand.
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self), payment=()" },
 ];
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The field app's service worker: always checked for a newer version, so updates reach phones.
+      { source: "/field-sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
+    ];
   },
   // Self-contained server bundle (.next/standalone) for the Docker image. Vercel (which sets VERCEL=1)
   // builds and serves Next.js its own way, so the standalone bundle is only produced elsewhere.

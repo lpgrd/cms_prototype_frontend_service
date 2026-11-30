@@ -14,5 +14,8 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|login|partner/login|forgot-password|reset-password|r/|_next|favicon.ico|.*\\.(?:png|svg|jpg|ico)$).*)"],
+  // The field app's service worker and manifest load without a session (a signed-out phone still checks for updates).
+  matcher: [
+    "/((?!api|login|partner/login|forgot-password|reset-password|r/|_next|favicon.ico|field-sw.js|field.webmanifest|.*\\.(?:png|svg|jpg|ico)$).*)",
+  ],
 };
