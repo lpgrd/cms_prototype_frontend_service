@@ -117,6 +117,16 @@ export async function lastBoardLocation(): Promise<{ latitude: number; longitude
   return latest ? { latitude: latest.latitude, longitude: latest.longitude } : null;
 }
 
+/** Removes a board and its photo from this device (deleted on the server, or discarded before it was uploaded). */
+export async function deleteLocalBoard(localId: string) {
+  const db = await open();
+  const tx = db.transaction([BOARDS, PHOTOS], "readwrite");
+  tx.objectStore(BOARDS).delete(localId);
+  tx.objectStore(PHOTOS).delete(localId);
+  await done(tx);
+  notify();
+}
+
 export interface NewBoard {
   localId: string;
   name: string;
@@ -218,12 +228,23 @@ export interface ServerPin {
  * Brings in the server's boards: updates the ones this device already has (status, name, reference) and adds the ones
  * recorded elsewhere. Boards recorded here keep their local photo and details.
  */
-export async function mergeServerPins(pins: ServerPin[]) {
+export async function mergeServerPins(pins: ServerPin[], complete: boolean) {
   const db = await open();
-  const tx = db.transaction(BOARDS, "readwrite");
+  const tx = db.transaction([BOARDS, PHOTOS], "readwrite");
   const store = tx.objectStore(BOARDS);
   const all = await result(store.getAll() as IDBRequest<LocalBoard[]>);
   const byServerId = new Map(all.filter((b) => b.serverId).map((b) => [b.serverId!, b]));
+  // A board the server no longer lists was deleted there: drop it here too. Only when the list is complete (the server
+  // caps it), and never a board still waiting to upload (it isn't on the server yet).
+  if (complete) {
+    const live = new Set(pins.map((p) => p.id));
+    for (const b of all) {
+      if (b.serverId && !live.has(b.serverId) && !isWaiting(b)) {
+        store.delete(b.localId);
+        tx.objectStore(PHOTOS).delete(b.localId);
+      }
+    }
+  }
   for (const p of pins) {
     const mine = byServerId.get(p.id);
     if (mine) {

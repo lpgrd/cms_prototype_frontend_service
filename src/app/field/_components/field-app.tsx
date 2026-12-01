@@ -133,7 +133,7 @@ function Shell() {
               <Alert tone="warning">Your role can view ad boards but not record them. Ask an admin for the Field staff role.</Alert>
             </div>
           ))}
-        {route.view === "board" && <BoardDetail localId={route.id} justSaved={route.saved} />}
+        {route.view === "board" && <BoardDetail localId={route.id} justSaved={route.saved} onDeleted={() => go("#/", true)} />}
 
         {!inner && !desktop && canRecord && (
           <button

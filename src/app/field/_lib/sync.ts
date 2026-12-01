@@ -1,5 +1,6 @@
 import { encode as encodePlusCode } from "@/lib/pluscode";
 import {
+  deleteLocalBoard,
   getPhoto,
   LocalBoard,
   markPhotoSynced,
@@ -22,6 +23,8 @@ export interface SyncResult {
   uploaded: number;
   photos: number;
   failed: number;
+  /** Boards dropped here because they were deleted on the server. */
+  deleted: number;
   pulled: number;
   stoppedBecause: "offline" | "signed-out" | null;
 }
@@ -34,7 +37,15 @@ export interface SyncStatus {
 
 class OfflineError extends Error {}
 class SessionEndedError extends Error {}
-class RefusedError extends Error {}
+class RefusedError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string | null,
+  ) {
+    super(message);
+  }
+}
 
 async function call<T>(path: string, init: RequestInit): Promise<T> {
   let res: Response;
@@ -46,11 +57,11 @@ async function call<T>(path: string, init: RequestInit): Promise<T> {
   if (res.status === 401) throw new SessionEndedError();
   const body = await res.json().catch(() => null);
   if (!res.ok) {
-    const error = (body as { error?: { message?: string; details?: Record<string, string[]> } } | null)?.error;
+    const error = (body as { error?: { code?: string; message?: string; details?: Record<string, string[]> } } | null)?.error;
     const detail = error?.details ? Object.values(error.details).flat()[0] : undefined;
     // A proxy or the network failing mid-way (502/503/504) is "no connection", not a refusal.
     if (res.status >= 502 && res.status <= 504) throw new OfflineError();
-    throw new RefusedError(detail ?? error?.message ?? `The server answered ${res.status}`);
+    throw new RefusedError(detail ?? error?.message ?? `The server answered ${res.status}`, res.status, error?.code ?? null);
   }
   return body as T;
 }
@@ -111,7 +122,7 @@ export function syncNow(): Promise<SyncResult> {
 }
 
 async function run(): Promise<SyncResult> {
-  const result: SyncResult = { uploaded: 0, photos: 0, failed: 0, pulled: 0, stoppedBecause: null };
+  const result: SyncResult = { uploaded: 0, photos: 0, failed: 0, deleted: 0, pulled: 0, stoppedBecause: null };
   const stop = (err: unknown) => {
     if (err instanceof OfflineError) result.stoppedBecause = "offline";
     else if (err instanceof SessionEndedError) result.stoppedBecause = "signed-out";
@@ -144,6 +155,12 @@ async function run(): Promise<SyncResult> {
       }
     } catch (err) {
       if (stop(err)) return result;
+      // A manager deleted it on the server (410 when re-sending the record, 404 when sending its photo): drop it here.
+      if (err instanceof RefusedError && (err.code === "BOARD_DELETED" || (err.status === 404 && board.recordSynced))) {
+        await deleteLocalBoard(board.localId);
+        result.deleted += 1;
+        continue;
+      }
       // This board was refused; keep it queued with the reason and carry on with the rest.
       result.failed += 1;
       await setSyncError(board.localId, err instanceof Error ? err.message : "Upload refused");
@@ -151,8 +168,8 @@ async function run(): Promise<SyncResult> {
   }
 
   try {
-    const map = await call<{ items: ServerPin[] }>("/ad-boards/map", { method: "GET" });
-    await mergeServerPins(map.items);
+    const map = await call<{ items: ServerPin[]; truncated?: boolean }>("/ad-boards/map", { method: "GET" });
+    await mergeServerPins(map.items, !map.truncated);
     result.pulled = map.items.length;
   } catch (err) {
     if (!stop(err) && !(err instanceof RefusedError)) throw err;

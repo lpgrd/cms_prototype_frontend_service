@@ -1,15 +1,15 @@
 "use client";
 
-import { Check, Copy, Map as MapIcon, Navigation, Share2 } from "lucide-react";
+import { Check, Copy, Map as MapIcon, Navigation, Share2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Alert, Button, Empty, Spinner } from "@/components/ui";
+import { Alert, Button, Empty, Field, Spinner, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { updateServerDetails } from "../_lib/db";
+import { deleteLocalBoard, isWaiting, LocalBoard, updateServerDetails } from "../_lib/db";
 import { formatDms, formatLatLng, googleDirectionsUrl, googleMapsUrl, metres, plusCodeOf } from "../_lib/geo";
 import { useBoard, useField } from "../_lib/state";
 import { AccuracyBadge, BoardPhoto, SyncBadge, tall } from "./shared";
 
-export function BoardDetail({ localId, justSaved }: { localId: string; justSaved: boolean }) {
+export function BoardDetail({ localId, justSaved, onDeleted }: { localId: string; justSaved: boolean; onDeleted: () => void }) {
   const board = useBoard(localId);
   const { online } = useField();
 
@@ -102,6 +102,7 @@ export function BoardDetail({ localId, justSaved }: { localId: string; justSaved
               </Button>
             </div>
           </div>
+          <DeleteBoard board={board} onDeleted={onDeleted} />
         </div>
         <div className="space-y-5">
           <section>
@@ -141,6 +142,105 @@ export function BoardDetail({ localId, justSaved }: { localId: string; justSaved
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * A board that never left this device can be discarded here (nothing reached the server, so there is nothing to
+ * audit). One on the server can be deleted only by a manager, with a reason, online: the server keeps the record and
+ * logs who deleted it and why, and every device drops it on its next sync.
+ */
+function DeleteBoard({ board, onDeleted }: { board: LocalBoard; onDeleted: () => void }) {
+  const { can, online } = useField();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const localOnly = board.origin === "local" && !board.recordSynced;
+
+  if (localOnly) {
+    return (
+      <Button
+        variant="danger"
+        className={cn("w-full", tall)}
+        icon={<Trash2 aria-hidden />}
+        onClick={async () => {
+          if (!window.confirm("Discard this board? It has not been uploaded, so it is removed from this device for good.")) return;
+          await deleteLocalBoard(board.localId);
+          onDeleted();
+        }}
+      >
+        Discard (not uploaded yet)
+      </Button>
+    );
+  }
+  if (!board.serverId || !can("adboards.manage")) return null;
+
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/ad-boards/${board.serverId}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      // 404: already deleted (on another device); either way it goes from here.
+      if (!res.ok && res.status !== 404) {
+        const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+        throw new Error(
+          res.status === 401 ? "Your session has ended. Sign in again to delete." : (body?.error?.message ?? "The server refused."),
+        );
+      }
+      await deleteLocalBoard(board.localId);
+      onDeleted();
+    } catch (err) {
+      setError(err instanceof TypeError ? "No connection. Deleting needs a signal, so the server can record it." : (err as Error).message);
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <Button variant="danger" className={cn("w-full", tall)} icon={<Trash2 aria-hidden />} onClick={() => setOpen(true)}>
+        Delete board
+      </Button>
+    );
+  }
+  return (
+    <section className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+      <p className="text-sm">
+        Delete {board.reference ?? "this board"}? Use this for a board recorded by mistake. It disappears from the portal and every device;
+        the record is kept for the audit log with your name and reason.
+        {isWaiting(board) && " Its photo has not finished uploading."}
+      </p>
+      <Field label="Reason" required error={error ?? undefined}>
+        <Textarea
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          maxLength={500}
+          rows={2}
+          placeholder="e.g. Recorded twice by mistake"
+        />
+      </Field>
+      {!online && <p className="text-xs text-muted-foreground">Deleting needs a signal, so the server can record it.</p>}
+      <div className="flex gap-2">
+        <Button variant="secondary" className={cn("flex-1", tall)} onClick={() => setOpen(false)}>
+          Keep it
+        </Button>
+        <Button
+          variant="destructive"
+          className={cn("flex-1", tall)}
+          icon={<Trash2 aria-hidden />}
+          loading={busy}
+          disabled={reason.trim().length < 3 || !online}
+          onClick={() => void remove()}
+        >
+          Delete
+        </Button>
+      </div>
+    </section>
   );
 }
 
