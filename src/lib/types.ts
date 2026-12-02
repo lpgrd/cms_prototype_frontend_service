@@ -22,6 +22,7 @@ export type Permission =
   | "payouts.manage"
   | "videocalls.view"
   | "videocalls.manage"
+  | "website.manage"
   | "adboards.view"
   | "adboards.record"
   | "adboards.manage"
@@ -696,3 +697,13 @@ export type AdBoardPin = Pick<
   AdBoard,
   "id" | "reference" | "name" | "latitude" | "longitude" | "accuracy" | "status" | "capturedAt" | "hasPhoto" | "googleMapsUrl"
 >;
+
+/** Metal rates shown on the public website, ₹ per gram. */
+export interface MetalRates {
+  id: string;
+  createdAt: string;
+  gold22: number;
+  gold24: number;
+  silver: number;
+  updatedBy: { id: string; name: string } | null;
+}

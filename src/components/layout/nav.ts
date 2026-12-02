@@ -1,6 +1,7 @@
 import {
   BadgePercent,
   FileBarChart,
+  Globe,
   Handshake,
   HandCoins,
   KeyRound,
@@ -62,6 +63,7 @@ export const NAV: NavItem[] = [
   { group: "Growth", href: "/campaigns", label: "Campaigns", icon: BadgePercent, anyOf: ["campaigns.view", "campaigns.manage"] },
   { group: "Growth", href: "/partners", label: "Partners", icon: Handshake, anyOf: ["influencers.view", "influencers.manage"] },
   { group: "Growth", href: "/payouts", label: "Payouts", icon: Wallet, anyOf: ["payouts.view", "payouts.manage"] },
+  { group: "Admin", href: "/website", label: "Website", icon: Globe, anyOf: ["website.manage"] },
   { group: "Admin", href: "/reports", label: "Reports", icon: FileBarChart, anyOf: ["reports.view"] },
   { group: "Admin", href: "/audit", label: "Audit log", icon: ScrollText, anyOf: ["audit.view"] },
   { group: "Admin", href: "/roles", label: "Roles & access", icon: KeyRound, anyOf: ["users.manage"] },

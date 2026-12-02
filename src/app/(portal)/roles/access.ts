@@ -39,6 +39,12 @@ export const AREAS: Area[] = [
     ],
   },
   {
+    name: "Website",
+    about: "What the public website shows: today's metal rates",
+    levels: [NONE, { label: "Update", keys: ["website.manage"] }],
+    extras: [],
+  },
+  {
     name: "Video calls",
     about: "Bookings from the website",
     levels: [NONE, { label: "View", keys: ["videocalls.view"] }, { label: "Manage", keys: ["videocalls.view", "videocalls.manage"] }],
