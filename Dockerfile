@@ -15,7 +15,15 @@ WORKDIR /app
 # proxied to) is therefore baked into the image at build time — changing it
 # at runtime has no effect. Rebuild the image when the backend address changes.
 ARG API_URL=http://backend:4000
+# The store apps' addresses, for the setup QR codes (Team → Store devices) and vendor links. NEXT_PUBLIC_* values are
+# also baked in at build time.
+ARG NEXT_PUBLIC_ORDERS_APP_URL=http://localhost:3010
+ARG NEXT_PUBLIC_VENDORS_APP_URL=http://localhost:3020
+ARG NEXT_PUBLIC_STAFF_APP_URL=http://localhost:3030
 ENV API_URL=${API_URL} \
+    NEXT_PUBLIC_ORDERS_APP_URL=${NEXT_PUBLIC_ORDERS_APP_URL} \
+    NEXT_PUBLIC_VENDORS_APP_URL=${NEXT_PUBLIC_VENDORS_APP_URL} \
+    NEXT_PUBLIC_STAFF_APP_URL=${NEXT_PUBLIC_STAFF_APP_URL} \
     NEXT_TELEMETRY_DISABLED=1
 
 COPY --from=deps /app/node_modules ./node_modules
