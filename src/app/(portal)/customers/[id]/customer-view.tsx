@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReactNode, useState } from "react";
-import { BadgePercent, Cake, Download, HandCoins, Heart, IdCard, MailCheck, Receipt, ShoppingBag } from "lucide-react";
+import { BadgePercent, ClipboardList, Cake, Download, HandCoins, Heart, IdCard, MailCheck, Receipt, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -30,11 +30,12 @@ import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { date, dateTime, grams, inr, inrShort, mobile, paymentLabel, plural, sourceLabel, titleCase } from "@/lib/format";
 import { FULL_BILLING } from "@/lib/features";
-import type { Customer, Customer360, Paginated, PartnerSale, Transaction } from "@/lib/types";
+import type { Customer, Customer360, OrderRow, Paginated, PartnerSale, Transaction } from "@/lib/types";
 import { useCan } from "@/providers/auth";
 import { CustomerFormButton } from "../customer-form";
 import { ContactsCard } from "./contacts-card";
 import { FamilyCard } from "./family-card";
+import { day, STAGE_LABEL, stageTone, TYPE_LABEL } from "@/lib/orders";
 
 export function CustomerView() {
   const { id } = useParams<{ id: string }>();
@@ -129,6 +130,8 @@ export function CustomerView() {
           ) : (
             <CustomerSales customerId={c.id} />
           )}
+
+          {can("orders.view") && <CustomerOrders customerId={c.id} />}
 
           <Card title="Offers used" icon={BadgePercent} padded={false}>
             {redemptions.length === 0 ? (
@@ -279,6 +282,64 @@ function ConsentCard({ customer, history }: { customer: Customer; history: Custo
 }
 
 const BILLS_PER_PAGE = 10;
+
+/** Orders booked for the customer in the Orders app (linked by their mobile number), open ones first. */
+function CustomerOrders({ customerId }: { customerId: string }) {
+  const [page, setPage] = useState(1);
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["orders", "customer", { customerId, page }],
+    queryFn: () =>
+      api.get<Paginated<OrderRow>>("/orders", { customerId, view: "all", stage: "all", sort: "booked_desc", page, limit: BILLS_PER_PAGE }),
+    placeholderData: keepPreviousData,
+  });
+
+  return (
+    <Card title={data ? `Orders (${data.total})` : "Orders"} icon={ClipboardList} padded={false}>
+      {isLoading ? (
+        <TableSkeleton />
+      ) : error || !data ? (
+        <div className="p-4">
+          <ErrorState error={error} />
+        </div>
+      ) : data.items.length === 0 ? (
+        <Empty icon={ClipboardList} title="No orders" description="Custom orders, reservations and advances booked for them show here." />
+      ) : (
+        <>
+          <Table>
+            <thead>
+              <tr>
+                <Th>Order</Th>
+                <Th className={HIDE_BELOW.sm}>Booked</Th>
+                <Th className={HIDE_BELOW.md}>Items</Th>
+                <Th className="text-right">Stage</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((o) => (
+                <tr key={o.id}>
+                  <Td>
+                    <Link href={`/orders/${o.id}`} className="font-medium whitespace-nowrap hover:underline">
+                      #{o.magnaOrderNo}
+                    </Link>
+                    <div className="text-xs text-muted-foreground">{TYPE_LABEL[o.type]}</div>
+                  </Td>
+                  <Td className={cn(HIDE_BELOW.sm, "whitespace-nowrap text-muted-foreground")}>{day(o.bookedOn)}</Td>
+                  <Td className={cn(HIDE_BELOW.md, "text-sm")}>
+                    {o.items.map((i) => i.itemType ?? i.description ?? `Item ${i.itemNo}`).join(", ") || "—"}
+                  </Td>
+                  <Td className="text-right">
+                    <Badge tone={stageTone(o.stage)}>{STAGE_LABEL[o.stage]}</Badge>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+          <Pagination page={page} limit={BILLS_PER_PAGE} total={data.total} onChange={setPage} noun="order" />
+        </>
+      )}
+    </Card>
+  );
+}
 
 /** The customer's partner sales, newest first, paged through the sales API (which enforces bills.view). */
 function CustomerSales({ customerId }: { customerId: string }) {

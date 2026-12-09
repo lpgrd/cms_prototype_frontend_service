@@ -42,6 +42,12 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Dev only: lets phones on the shop Wi-Fi open the dev server by the Mac's LAN IP. DEV_ORIGINS overrides it
+  // (comma-separated) when the IP changes. Ignored in production.
+  allowedDevOrigins: (process.env.DEV_ORIGINS ?? "192.168.29.157")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
   poweredByHeader: false,
   async headers() {
     return [
@@ -74,6 +80,9 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/influencers", destination: "/partners", permanent: true },
+      // People, roles and store devices moved under Team.
+      { source: "/roles", destination: "/team/roles", permanent: true },
+      { source: "/devices", destination: "/team/devices", permanent: true },
       { source: "/influencers/:path*", destination: "/partners/:path*", permanent: true },
     ];
   },

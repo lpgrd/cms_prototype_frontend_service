@@ -3,7 +3,19 @@ import { FULL_BILLING } from "../src/lib/features";
 import { signIn } from "./helpers";
 
 const BILLING = FULL_BILLING ? ["/billing", "/transactions"] : ["/sales/new", "/sales"];
-const PAGES = ["/dashboard", ...BILLING, "/customers", "/campaigns", "/partners", "/payouts", "/audit", "/settings", "/roles"];
+const PAGES = [
+  "/dashboard",
+  ...BILLING,
+  "/customers",
+  "/campaigns",
+  "/partners",
+  "/payouts",
+  "/audit",
+  "/settings",
+  "/team",
+  "/team/roles",
+  "/team/devices",
+];
 
 const horizontalOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 

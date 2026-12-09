@@ -39,6 +39,29 @@ export const AREAS: Area[] = [
     ],
   },
   {
+    name: "Orders",
+    about: "Custom orders, reserved pieces and advances, in the Orders app",
+    levels: [
+      NONE,
+      { label: "View", keys: ["orders.view"] },
+      { label: "Book & update", keys: ["orders.view", "orders.edit"] },
+      { label: "Manage", keys: ["orders.view", "orders.edit", "orders.manage"] },
+    ],
+    extras: [],
+  },
+  {
+    name: "Vendors",
+    about: "Karigars and suppliers, with their bank details",
+    levels: [NONE, { label: "View", keys: ["vendors.view"] }, { label: "Manage", keys: ["vendors.view", "vendors.manage"] }],
+    extras: [],
+  },
+  {
+    name: "Staff",
+    about: "Attendance, the counter rota, day offs and leave, tasks (store staff use the Staff app with their PIN)",
+    levels: [NONE, { label: "View", keys: ["staff.view"] }, { label: "Manage", keys: ["staff.view", "staff.manage"] }],
+    extras: [{ key: "staff.approve", label: "Approve or turn down leave", short: "approves leave" }],
+  },
+  {
     name: "Website",
     about: "What the public website shows: today's metal rates",
     levels: [NONE, { label: "Update", keys: ["website.manage"] }],
@@ -97,7 +120,8 @@ export const ADMIN: { key: Permission; label: string }[] = [
   { key: "reports.view", label: "View and export reports" },
   { key: "audit.view", label: "View the audit log" },
   { key: "settings.manage", label: "Change settings" },
-  { key: "users.manage", label: "Add staff and reset their access" },
+  { key: "users.manage", label: "Add staff, reset their access and give them store PINs" },
+  { key: "store.devices", label: "Set up store phones and the entrance tablet" },
 ];
 
 /** The highest level whose permissions are all held (a "manage" key alone also counts as that level). */

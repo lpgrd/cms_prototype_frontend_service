@@ -4,24 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Checkbox,
-  ConfirmDialog,
-  ErrorState,
-  Field,
-  Input,
-  Modal,
-  PageHeader,
-  PageSkeleton,
-} from "@/components/ui";
+import { Alert, Badge, Button, Card, Checkbox, ConfirmDialog, ErrorState, Field, Input, Modal, Spinner } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import type { Permission, PermissionGroup, Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ADMIN, AREAS, levelOf, summarise, unplaced, withLevel } from "./access";
+import { TabIntro } from "../_components/team-tabs";
 import { useMe } from "@/providers/auth";
 
 export default function RolesPage() {
@@ -36,18 +24,12 @@ export default function RolesPage() {
     staleTime: Infinity,
   });
 
-  if (roles.isLoading || catalog.isLoading) return <PageSkeleton />;
+  if (roles.isLoading || catalog.isLoading) return <Spinner rows={6} label="Loading roles…" />;
   if (roles.error || catalog.error || !roles.data || !catalog.data) return <ErrorState error={roles.error ?? catalog.error} />;
 
   return (
     <>
-      <PageHeader
-        title="Roles & access"
-        description={
-          isSuperadmin
-            ? "What each role can do. Changes apply straight away to everyone with the role."
-            : "What each role can do. Only a superadmin can change roles."
-        }
+      <TabIntro
         actions={
           isSuperadmin && (
             <Button icon={<Plus className="size-4" />} onClick={() => setEditing("new")}>
@@ -55,7 +37,11 @@ export default function RolesPage() {
             </Button>
           )
         }
-      />
+      >
+        {isSuperadmin
+          ? "What each role can do. Changes apply straight away to everyone with the role."
+          : "What each role can do. Only a superadmin can change roles."}
+      </TabIntro>
 
       <div className="grid gap-x-10 gap-y-10 md:grid-cols-2 xl:grid-cols-3">
         {roles.data.map((role) => (

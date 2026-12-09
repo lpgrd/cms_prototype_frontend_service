@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Menu } from "lucide-react";
+import { ChevronRight, Loader2, Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode } from "react";
@@ -12,6 +12,7 @@ import type { Me } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useMe } from "@/providers/auth";
 import { ActivityBar } from "./activity-bar";
+import { CommandPalette } from "./command-palette";
 import { NavigationHistoryProvider } from "./back-button";
 import { canAccess, highlightedNavFor, listedNav, navItemFor } from "./nav";
 
@@ -28,13 +29,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         <AppSidebar user={me} />
         {/* min-w-0 lets the page shrink beside the sidebar; wide tables scroll inside themselves instead. */}
         <SidebarInset className="min-w-0">
-          <header className="no-print sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background/90 px-4 backdrop-blur">
-            <SidebarTrigger className="-ml-1 max-md:hidden" />
-            <Link href="/" className="font-display text-lg font-semibold tracking-tight md:hidden">
+          <header className="no-print sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur sm:px-4">
+            {/* Larger screens: sidebar toggle and where you are. Phones: the name (the menu is in the tab bar). */}
+            <SidebarTrigger className="max-md:hidden" />
+            <span aria-hidden className="mx-1 h-5 w-px bg-border max-md:hidden" />
+            <Where pathname={pathname} />
+            <Link href="/" className="truncate font-display text-lg font-semibold tracking-tight md:hidden">
               Gayatri Jewellers
             </Link>
-            <div className="ml-auto">
-              <ModeToggle />
+            <div className="ml-auto flex items-center gap-1.5">
+              <CommandPalette />
+              <ModeToggle compact />
             </div>
             <ActivityBar />
           </header>
@@ -55,14 +60,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 /**
- * Phones only: the first four places this person can go (for counter staff: Partner sale, Sales, Customers,
- * Video calls), plus More, which opens the full menu.
+ * Phones only: the first four places this person can go after the overview (for counter staff: Partner sale, Sales,
+ * Customers, Video calls), plus More, which opens the full menu.
  */
 function TabBar({ user, pathname }: { user: Me; pathname: string }) {
   const { setOpenMobile } = useSidebar();
   const current = highlightedNavFor(pathname)?.href;
   const tabs = listedNav(user)
-    .filter((n) => n.href !== "/dashboard")
+    .filter((n) => n.group !== "Overview")
     .slice(0, 4);
   return (
     <nav
@@ -92,6 +97,23 @@ function TabBar({ user, pathname }: { user: Me; pathname: string }) {
         <Menu className="size-5" strokeWidth={1.75} aria-hidden />
         More
       </button>
+    </nav>
+  );
+}
+
+/** The section and page you are on, e.g. "Operations / Orders" (larger screens). */
+function Where({ pathname }: { pathname: string }) {
+  const item = highlightedNavFor(pathname);
+  if (!item) return null;
+  const Icon = item.icon;
+  return (
+    <nav aria-label="You are here" className="flex min-w-0 items-center gap-1.5 text-sm max-md:hidden">
+      <span className="text-muted-foreground">{item.group}</span>
+      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/60" aria-hidden />
+      <Link href={item.href} className="flex min-w-0 items-center gap-1.5 font-medium hover:text-primary">
+        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="truncate">{item.label}</span>
+      </Link>
     </nav>
   );
 }

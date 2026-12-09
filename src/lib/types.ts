@@ -26,6 +26,16 @@ export type Permission =
   | "adboards.view"
   | "adboards.record"
   | "adboards.manage"
+  | "orders.view"
+  | "orders.edit"
+  | "orders.manage"
+  | "vendors.view"
+  | "vendors.manage"
+  | "staff.self"
+  | "staff.view"
+  | "staff.manage"
+  | "staff.approve"
+  | "store.devices"
   | "reports.view"
   | "audit.view"
   | "settings.manage"
@@ -57,7 +67,8 @@ export interface Paginated<T> {
 
 export interface User {
   id: string;
-  email: string;
+  /** Null for shop staff who only sign in to the store apps with a PIN. */
+  email: string | null;
   name: string;
   accountType: AccountType;
   roleId: string | null;
@@ -66,6 +77,11 @@ export interface User {
   lastLoginAt: string | null;
   influencerId: string | null;
   totpEnabled: boolean;
+  /** When their store-app PIN was last set; null when they have none. */
+  pinSetAt: string | null;
+  pinLength: 4 | 6 | null;
+  /** Shop staff on the store apps (PIN, the fixed Store staff role); never a portal user. */
+  storeStaff: boolean;
   createdAt: string;
 }
 
@@ -706,4 +722,485 @@ export interface MetalRates {
   gold24: number;
   silver: number;
   updatedBy: { id: string; name: string } | null;
+}
+
+// ---- Store apps: orders, vendors and the phones they run on ----
+
+export type OrderType = "CUSTOM" | "RESERVED" | "ADVANCE";
+export type OrderStage =
+  | "BOOKED"
+  | "SOME_SENT"
+  | "SENT_TO_VENDOR"
+  | "SOME_MAKING"
+  | "IN_MAKING"
+  | "SOME_RECEIVED"
+  | "RECEIVED_QC"
+  | "CUSTOMER_INFORMED"
+  | "DELIVERED"
+  | "RESERVED"
+  | "PICKED_UP"
+  | "RELEASED"
+  | "ADVANCE_RECEIVED"
+  | "CONVERTED"
+  | "CANCELLED";
+export type ItemStage = "BOOKED" | "SENT_TO_VENDOR" | "IN_MAKING" | "RECEIVED_QC" | "CANCELLED";
+export type OrderCategory = "GOLD" | "SILVER" | "OTHERS";
+export type OrderPhotoKind = "REFERENCE" | "PROGRESS" | "FINAL" | "RECEIPT";
+
+export interface OrderCustomer {
+  id: string | null;
+  name: string | null;
+  phone: string | null;
+}
+
+export interface VendorSummary {
+  id: string;
+  name: string;
+  phone?: string | null;
+  speciality?: string | null;
+  isActive?: boolean;
+}
+
+/** An order as the list shows it. */
+export interface OrderRow {
+  id: string;
+  magnaOrderNo: string;
+  type: OrderType;
+  stage: OrderStage;
+  category: OrderCategory;
+  customer: OrderCustomer;
+  event: string | null;
+  bookedOn: string;
+  promisedDate: string | null;
+  holdUntil: string | null;
+  advanceAmount: number;
+  rateFixed: boolean;
+  rate: number | null;
+  priority: boolean;
+  vendorDueDate: string | null;
+  unassignedItems: number;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: {
+    id: string;
+    itemNo: number;
+    itemType: string | null;
+    description: string | null;
+    approxWeightG: number | null;
+    tagNo: string | null;
+    stage: ItemStage;
+    vendorDueDate: string | null;
+    vendor: { id: string; name: string } | null;
+  }[];
+}
+
+export interface OrderItemDetail {
+  id: string;
+  itemNo: number;
+  itemType: string | null;
+  description: string | null;
+  category: string | null;
+  approxWeightG: number | null;
+  size: string | null;
+  quantity: number;
+  stones: string | null;
+  changesFromImage: string | null;
+  vendorNotes: string | null;
+  tagNo: string | null;
+  vendorId: string | null;
+  vendorDueDate: string | null;
+  vendorToken: string;
+  stage: ItemStage;
+  receivedOn: string | null;
+  vendor: VendorSummary | null;
+}
+
+export interface OrderPhoto {
+  id: string;
+  itemId: string | null;
+  kind: OrderPhotoKind;
+  byteSize: number;
+  createdAt: string;
+}
+
+export interface OrderEvent {
+  id: string;
+  itemId: string | null;
+  fromStage: string | null;
+  toStage: string | null;
+  note: string | null;
+  by: string | null;
+  at: string;
+}
+
+export interface OrderDetail extends Omit<OrderRow, "items"> {
+  internalNotes: string | null;
+  billNo: string | null;
+  convertedFromAdvance: boolean;
+  items: OrderItemDetail[];
+  photos: OrderPhoto[];
+  events: OrderEvent[];
+}
+
+/** The order form, as POST /orders and PUT /orders/:id take it. */
+export interface SaveOrder {
+  magnaOrderNo: string;
+  type: OrderType;
+  customerPhone?: string | null;
+  customerName?: string | null;
+  event?: string | null;
+  bookedOn: string;
+  promisedDate?: string | null;
+  holdUntil?: string | null;
+  advanceAmount?: number;
+  rateFixed: boolean;
+  rate?: number | null;
+  priority?: boolean;
+  internalNotes?: string | null;
+  items: {
+    id?: string;
+    itemType?: string | null;
+    description?: string | null;
+    category?: string;
+    approxWeightG?: number | null;
+    size?: string | null;
+    quantity?: number;
+    stones?: string | null;
+    changesFromImage?: string | null;
+    vendorNotes?: string | null;
+    tagNo?: string | null;
+  }[];
+}
+
+/** An existing customer offered on the order form as the phone or name is typed. */
+export interface CustomerSuggestion {
+  id: string;
+  name: string;
+  mobile: string;
+  city: string | null;
+}
+
+export interface VendorStats {
+  atVendor: number;
+  overdue: number;
+  receivedTotal: number;
+  receivedOnTime: number;
+  avgDaysLate: number | null;
+}
+
+export interface Vendor {
+  id: string;
+  name: string;
+  phone: string | null;
+  speciality: string | null;
+  isActive: boolean;
+  accountName: string | null;
+  bankName: string | null;
+  bankBranch: string | null;
+  accountNo: string | null;
+  ifsc: string | null;
+  upiId: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  stats: VendorStats;
+  /** Only on the vendors list. */
+  balance?: VendorBalance;
+}
+
+export interface VendorBalance {
+  outstanding: number;
+  gramsUnfixed: number;
+  openBills: number;
+  overdueBills: number;
+  lastActivity: string | null;
+}
+
+export type VendorEntryKind = "PURCHASE" | "RATE_FIX" | "BILL" | "PAYMENT" | "METAL_GIVEN" | "ADJUSTMENT";
+export type PayMode = "BANK" | "UPI" | "CASH" | "CHEQUE" | "OTHER";
+export type VendorDocKind = "BILL" | "RECEIPT" | "PURCHASE" | "RATE_FIX" | "OTHER";
+export type BillState = "PAID" | "PART" | "UNPAID";
+
+export interface VendorEntry {
+  id: string;
+  vendorId: string;
+  kind: VendorEntryKind;
+  entryDate: string;
+  category: string | null;
+  weightG: string | null;
+  pieces: number | null;
+  touchPct: string | null;
+  rate: string | null;
+  amount: string | null;
+  refNo: string | null;
+  payMode: PayMode | null;
+  dueDate: string | null;
+  billId: string | null;
+  description: string | null;
+  notes: string | null;
+  summary: string;
+  createdBy: { id: string; name: string } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LedgerEntry extends VendorEntry {
+  balance: { money: number; grams: number };
+  bill: { paid: number; balance: number; state: BillState } | null;
+  docCount: number;
+}
+
+export interface VendorDocMeta {
+  id: string;
+  vendorId?: string;
+  entryId: string | null;
+  kind: VendorDocKind;
+  fileName: string | null;
+  contentType: string;
+  byteSize: number;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface VendorLedger {
+  vendor: Vendor;
+  totals: {
+    billed: number;
+    paid: number;
+    adjusted: number;
+    outstanding: number;
+    fixedAmount: number;
+    fixedUnbilled: number;
+    unbilledFixes: number;
+    paidOnAccount: number;
+    gramsUnfixed: number;
+  };
+  byCategory: Record<string, { bought: number; fixed: number; given: number; adjusted: number; unfixed: number }>;
+  openBills: number;
+  overdueBills: number;
+  entries: LedgerEntry[];
+  docs: VendorDocMeta[];
+}
+
+export interface DueBill extends Omit<VendorEntry, "summary" | "createdBy"> {
+  vendor: { id: string; name: string };
+  paid: number;
+  balance: number;
+  state: BillState;
+  overdue: boolean;
+}
+
+export interface StoreDevice {
+  id: string;
+  name: string;
+  isActive: boolean;
+  lastSeenAt: string | null;
+  createdAt: string;
+  /** How many apps on the device are set up with it. */
+  setUp: number;
+  /** Apps open on it right now, and who opened them. */
+  inUse: { app: string; name: string }[];
+}
+
+// ---- Staff (attendance, rota, leave, tasks) ----
+
+export type StaffKind = "REP" | "FIELD" | "MANAGER" | "OTHER";
+export type DayStatus = "PRESENT" | "LATE" | "ABSENT" | "DAY_OFF" | "LEAVE" | "LEAVE_PENDING" | "NOT_IN" | "FUTURE";
+export type PunchSource = "TABLET" | "MANUAL" | "AUTO";
+export type OffKind = "DAY_OFF" | "LEAVE";
+export type OffStatus = "APPROVED" | "PENDING" | "REJECTED";
+export type SlotRole = "FIXED" | "COVER" | "SUPPORT" | "EXTRA";
+export type OutAsks = "NONE" | "DETAILS" | "ITEM" | "ROUTE";
+export type TaskStatus = "TODO" | "DOING" | "DONE";
+export interface ShopHours {
+  openTime: string;
+  closeTime: string;
+}
+export interface StaffSlot {
+  userId: string;
+  role: SlotRole;
+}
+export interface StaffOuting {
+  id: string;
+  userId: string;
+  day: string;
+  outAt: string;
+  backAt: string | null;
+  reason: string;
+  icon: string;
+  work: boolean;
+  note: string | null;
+  photoOutId: string | null;
+  photoBackId: string | null;
+  photoItemId: string | null;
+  itemTrip: boolean;
+  tookItem: boolean;
+  itemBackAt: string | null;
+  source: PunchSource;
+}
+export interface OutsideItem {
+  id: string;
+  day: string;
+  outAt: string;
+  reason: string;
+  icon: string;
+  note: string | null;
+  photoItemId: string | null;
+  by: { id: string; name: string };
+}
+export interface StaffToday {
+  day: string;
+  now: { day: string; time: string };
+  hours: ShopHours;
+  people: {
+    userId: string;
+    name: string;
+    kind: StaffKind;
+    level: number | null;
+    status: DayStatus;
+    in: { time: string; lateBy: number; source: PunchSource } | null;
+    out: { time: string; source: PunchSource } | null;
+    outNow: { reason: string; icon: string; since: string; note: string | null } | null;
+    outings: StaffOuting[];
+    off: { id: string; kind: OffKind; status: OffStatus; leaveType: string | null } | null;
+    counter: { id: string; name: string; role: SlotRole } | null;
+    route: string | null;
+  }[];
+  counts: { staff: number; in: number; late: number; notIn: number; absent: number; off: number; outNow: number };
+  planned: boolean;
+  published: boolean;
+  outside: OutsideItem[];
+}
+export interface PunchRef {
+  id: string;
+  time: string;
+  source: PunchSource;
+  photoId: string | null;
+}
+export interface AttendanceDay {
+  day: string;
+  status: DayStatus;
+  in: (PunchRef & { lateBy: number }) | null;
+  out: PunchRef | null;
+  outMinutes: number;
+  outings: StaffOuting[];
+}
+export interface Attendance {
+  hours: ShopHours;
+  days: string[];
+  people: { userId: string; name: string; kind: StaffKind; active: boolean; days: AttendanceDay[] }[];
+}
+export interface StaffCounter {
+  id: string;
+  name: string;
+  short: string;
+  need: number;
+  l1Only: boolean;
+  sort: number;
+  isActive: boolean;
+}
+export interface StaffMember {
+  id: string;
+  name: string;
+  kind: StaffKind;
+  level: number | null;
+  active: boolean;
+  hasPin: boolean;
+}
+export interface RotaDay {
+  day: string;
+  planned: boolean;
+  published: boolean;
+  slots: Record<string, StaffSlot[]>;
+  warnings: string[];
+  off: { userId: string; kind: OffKind; status: OffStatus }[];
+}
+export interface Rota {
+  weekStart: string;
+  counters: StaffCounter[];
+  reps: StaffMember[];
+  fixed: Record<string, string>;
+  days: RotaDay[];
+}
+export interface StaffOff {
+  id: string;
+  userId: string;
+  user: { id: string; name: string };
+  kind: OffKind;
+  leaveType: string | null;
+  note: string | null;
+  fromDay: string;
+  toDay: string;
+  status: OffStatus;
+  recordedBy: { id: string; name: string } | null;
+  decidedBy: { id: string; name: string } | null;
+  decidedAt: string | null;
+  createdAt: string;
+}
+export interface StaffTask {
+  id: string;
+  title: string;
+  details: string | null;
+  userId: string;
+  user: { id: string; name: string };
+  createdById: string | null;
+  createdBy: { id: string; name: string } | null;
+  due: string | null;
+  status: TaskStatus;
+  doneAt: string | null;
+  createdAt: string;
+  overdue: boolean;
+}
+export interface MonthRow {
+  userId: string;
+  name: string;
+  kind: StaffKind;
+  level: number | null;
+  present: number;
+  late: number;
+  lateMinutes: number;
+  absent: number;
+  dayOffs: number;
+  leave: number;
+  leftEarly: number;
+  forgotLeaving: number;
+  hoursWorked: number;
+  timesOut: number;
+  outWorkHours: number;
+  outPersonalHours: number;
+  notMarkedBack: number;
+  savedDayOffs: number;
+}
+export interface StaffProfile {
+  userId: string;
+  kind: StaffKind;
+  level: number | null;
+  carryStart: number;
+  joinWeek: string;
+  isActive: boolean;
+  savedDayOffs: number;
+}
+export interface StaffPerson {
+  id: string;
+  name: string;
+  email: string | null;
+  isActive: boolean;
+  role: { id: string; name: string } | null;
+  hasPin: boolean;
+  profile: StaffProfile | null;
+}
+export interface OutReason {
+  id: string;
+  name: string;
+  icon: string;
+  work: boolean;
+  asks: OutAsks;
+  question: string;
+  isActive: boolean;
+  sort: number;
+}
+export interface StaffSettings extends ShopHours {
+  counters: StaffCounter[];
+  reasons: OutReason[];
 }
