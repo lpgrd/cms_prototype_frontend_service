@@ -33,6 +33,8 @@ export function VendorDialog({ vendor, onClose }: { vendor: Vendor | null; onClo
     mutationFn: () => (vendor ? api.patch(`/vendors/${vendor.id}`, { ...form, isActive: active }) : api.post("/vendors", form)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["vendors"] });
+      // The order page's vendor dropdown.
+      qc.invalidateQueries({ queryKey: ["orders", "vendors"] });
       if (vendor) qc.invalidateQueries({ queryKey: ["vendor-ledger", vendor.id] });
       toast.success(vendor ? "Vendor saved" : `${form.name} added`);
       onClose();

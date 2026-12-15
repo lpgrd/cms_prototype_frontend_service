@@ -1,11 +1,10 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, ArrowRight, MessageCircle, Pencil, Plus, Printer, Star, Undo2 } from "lucide-react";
+import { Archive, ArchiveRestore, Ban, MoreHorizontal, Pencil, Plus, Printer, Star } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 import {
   Alert,
   Badge,
@@ -20,19 +19,23 @@ import {
   PageSkeleton,
   Textarea,
 } from "@/components/ui";
-import { buttonVariants } from "@/components/ui/button";
+import { Button as ShadcnButton, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { api, errorMessage } from "@/lib/api";
 import { inr, phone, storeDateTime } from "@/lib/format";
 import {
   addDays,
-  BILLED_STAGES,
   CATEGORY_LABEL,
   CLOSED_STAGES,
   day,
   HOLD_MAX_DAYS,
   ITEM_STAGE_LABEL,
-  manualMoves,
-  PARTIAL_AFTER,
   STAGE_FLOW,
   STAGE_LABEL,
   stageTone,
@@ -40,13 +43,13 @@ import {
   TYPE_LABEL,
   VENDOR_PHASE,
 } from "@/lib/orders";
-import type { ItemStage, OrderDetail, OrderItemDetail, OrderStage, VendorSummary } from "@/lib/types";
+import type { OrderDetail, OrderStage, VendorSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useCan } from "@/providers/auth";
 import { ItemCard } from "../_components/item-card";
 import { PhotoStrip } from "../_components/photos";
-import { orderKey, useOrder, useOrderSaved } from "../_components/use-order";
-import { vendorMessageMany, whatsappUrl } from "../_components/vendor-link";
+import { orderKey, useOrder } from "../_components/use-order";
+import { type OrderAsk, OrderSteps, useOrderAction } from "../_components/order-steps";
 
 const label = (stage: string | null) =>
   !stage ? null : ((STAGE_LABEL as Record<string, string>)[stage] ?? (ITEM_STAGE_LABEL as Record<string, string>)[stage] ?? stage);
@@ -76,29 +79,19 @@ function Order({ o }: { o: OrderDetail }) {
   const manage = can("orders.manage");
   const edit = can("orders.edit");
   const qc = useQueryClient();
-  const saved = useOrderSaved();
   const reload = () => qc.invalidateQueries({ queryKey: orderKey(o.id) });
   const vendors = useQuery({
     queryKey: ["orders", "vendors"],
     queryFn: () => api.get<VendorSummary[]>("/orders/vendors"),
-    staleTime: 120_000,
+    // Always fetched again on open and on coming back to the tab: a vendor may have just been added.
+    staleTime: 0,
     enabled: edit && o.type === "CUSTOM",
   });
 
-  const [billNo, setBillNo] = useState(o.billNo ?? "");
   const [hold, setHold] = useState(o.holdUntil ?? "");
   const [note, setNote] = useState("");
-  const [ask, setAsk] = useState<"cancel" | "reopen" | "release" | null>(null);
-
-  const act = useMutation({
-    mutationFn: (a: { path: string; body?: unknown }) => api.post<OrderDetail>(`/orders/${o.id}/${a.path}`, a.body),
-    onSuccess: (d, a) => {
-      saved(d);
-      setAsk(null);
-      if (a.path === "archive") toast.success(d.archivedAt ? "Order archived" : "Order restored");
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
+  const [ask, setAsk] = useState<OrderAsk | null>(null);
+  const act = useOrderAction(o, () => setAsk(null));
   const addNote = useMutation({
     mutationFn: () => api.post(`/orders/${o.id}/notes`, { note: note.trim() }),
     onSuccess: () => {
@@ -106,8 +99,7 @@ function Order({ o }: { o: OrderDetail }) {
       reload();
     },
   });
-  const setStage = (stage: OrderStage) =>
-    act.mutate({ path: "stage", body: { stage, billNo: BILLED_STAGES.includes(stage) ? billNo.trim() || null : undefined } });
+  const setStage = (stage: OrderStage) => act.mutate({ path: "stage", body: { stage } });
 
   const isCustom = o.type === "CUSTOM";
   const items = o.items;
@@ -115,31 +107,8 @@ function Order({ o }: { o: OrderDetail }) {
   const receipts = o.photos.filter((p) => p.kind === "RECEIPT");
   const orderPhotos = o.photos.filter((p) => !p.itemId && p.kind !== "RECEIPT");
   const archived = !!o.archivedAt;
-  const cancelled = o.stage === "CANCELLED";
-
-  // While items are with vendors a custom order's stage follows them; its own buttons start once all are received.
-  const vendorPhase = isCustom && VENDOR_PHASE.includes(o.stage) && o.stage !== "RECEIVED_QC";
-  const moves = archived || !edit ? [] : manualMoves(o.type, o.stage);
   const flow = STAGE_FLOW[o.type];
-  const forward = moves.find((s) => flow.findIndex((f) => f.key === s) > flow.findIndex((f) => f.key === o.stage) && s !== "RELEASED");
-  const back = moves.find((s) => s !== forward && s !== "RELEASED");
-  const closing = !!forward && BILLED_STAGES.includes(forward);
   const itemsEditable = isCustom && !archived && VENDOR_PHASE.includes(o.stage);
-
-  // Progress bar: "some items …" stages sit half-way after their main stage.
-  const partial = PARTIAL_AFTER[o.stage];
-  const at =
-    o.stage === "RELEASED"
-      ? flow.length
-      : partial
-        ? flow.findIndex((s) => s.key === partial) + 0.5
-        : flow.findIndex((s) => s.key === o.stage);
-
-  const count = (s: ItemStage) => live.filter((i) => i.stage === s).length;
-  // Several items with one vendor: one WhatsApp message for all of them.
-  const byVendor = new Map<string, OrderItemDetail[]>();
-  for (const it of live) if (it.vendorId) byVendor.set(it.vendorId, [...(byVendor.get(it.vendorId) ?? []), it]);
-  const groups = [...byVendor.values()].filter((g) => g.length > 1);
   const holdMax = addDays(o.bookedOn, HOLD_MAX_DAYS);
   const holdEnded = o.stage === "RESERVED" && !!o.holdUntil && o.holdUntil < storeToday();
   const linkButton = buttonVariants({ variant: "outline" });
@@ -173,14 +142,24 @@ function Order({ o }: { o: OrderDetail }) {
               <Printer aria-hidden /> Slip
             </a>
             {manage && (
-              <Button
-                variant="secondary"
-                loading={act.isPending && act.variables?.path === "archive"}
-                icon={archived ? <ArchiveRestore className="size-4" aria-hidden /> : <Archive className="size-4" aria-hidden />}
-                onClick={() => act.mutate({ path: "archive", body: { archived: !archived } })}
-              >
-                {archived ? "Restore" : "Archive"}
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<ShadcnButton variant="outline" size="icon" aria-label="More for this order" />}>
+                  <MoreHorizontal />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem onClick={() => act.mutate({ path: "archive", body: { archived: !archived } })}>
+                    {archived ? <ArchiveRestore /> : <Archive />} {archived ? "Restore" : "Archive"}
+                  </DropdownMenuItem>
+                  {!archived && !CLOSED_STAGES.includes(o.stage) && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem variant="destructive" onClick={() => setAsk("cancel")}>
+                        <Ban /> Cancel order
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </>
         }
@@ -194,160 +173,18 @@ function Order({ o }: { o: OrderDetail }) {
           </Alert>
         )}
 
-        <Card boxed>
-          <ol className="mb-4 grid gap-1" style={{ gridTemplateColumns: `repeat(${flow.length}, minmax(0, 1fr))` }} aria-label="Progress">
-            {flow.map((s, i) => {
-              const full = !cancelled && i <= at;
-              const half = !cancelled && !full && i - 0.5 === at;
-              return (
-                <li key={s.key} className="text-center">
-                  <div
-                    className={cn("h-1.5 rounded-full", full ? "bg-primary" : half ? "bg-linear-to-r from-primary to-muted" : "bg-muted")}
-                  />
-                  <div
-                    className={cn(
-                      "mt-1 text-[10px] leading-tight md:text-xs",
-                      i === Math.floor(at) ? "font-semibold text-primary" : "text-muted-foreground",
-                    )}
-                  >
-                    {s.short}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-
-          {cancelled ? (
-            manage && !archived ? (
-              <Button variant="secondary" disabled={act.isPending} onClick={() => setAsk("reopen")}>
-                Re-open order
-              </Button>
-            ) : (
-              <p className="text-sm text-muted-foreground">This order is cancelled.</p>
-            )
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              {vendorPhase && (
-                <p className="w-full text-sm text-muted-foreground">
-                  {live.length} item{live.length === 1 ? "" : "s"}:{" "}
-                  {[
-                    count("BOOKED") && `${count("BOOKED")} no vendor yet`,
-                    count("SENT_TO_VENDOR") && `${count("SENT_TO_VENDOR")} sent`,
-                    count("IN_MAKING") && `${count("IN_MAKING")} making`,
-                    count("RECEIVED_QC") && `${count("RECEIVED_QC")} received`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  . The order&apos;s stage follows its items below.
-                </p>
-              )}
-              {closing && (
-                <Input
-                  className="max-w-44"
-                  placeholder="Magna bill no."
-                  value={billNo}
-                  onChange={(e) => setBillNo(e.target.value)}
-                  aria-label="Magna bill no."
-                />
-              )}
-              {forward && (
-                <Button
-                  icon={<ArrowRight className="size-4" aria-hidden />}
-                  loading={act.isPending && act.variables?.path === "stage"}
-                  onClick={() => setStage(forward)}
-                >
-                  {STAGE_LABEL[forward]}
-                </Button>
-              )}
-              {moves.includes("RELEASED") && (
-                <Button variant="secondary" disabled={act.isPending} onClick={() => setAsk("release")}>
-                  Release to stock
-                </Button>
-              )}
-              {edit && o.stage === "ADVANCE_RECEIVED" && !archived && (
-                <>
-                  <Link className={linkButton} href={`/orders/${o.id}/edit?convert=CUSTOM`}>
-                    Convert → Custom
-                  </Link>
-                  <Link className={linkButton} href={`/orders/${o.id}/edit?convert=RESERVED`}>
-                    Convert → Reserved
-                  </Link>
-                </>
-              )}
-              {back && (
-                <Button
-                  variant="ghost"
-                  icon={<Undo2 className="size-4" aria-hidden />}
-                  disabled={act.isPending}
-                  onClick={() => setStage(back)}
-                >
-                  Back to {STAGE_LABEL[back].toLowerCase()}
-                </Button>
-              )}
-              {manage && !archived && !CLOSED_STAGES.includes(o.stage) && (
-                <Button variant="ghost" className="ml-auto text-muted-foreground" disabled={act.isPending} onClick={() => setAsk("cancel")}>
-                  Cancel order
-                </Button>
-              )}
-              {!vendorPhase && !forward && !back && !moves.includes("RELEASED") && !(edit && o.stage === "ADVANCE_RECEIVED") && (
-                <p className="text-sm text-muted-foreground">{STAGE_LABEL[o.stage]}.</p>
-              )}
-            </div>
-          )}
-        </Card>
+        <OrderSteps
+          o={o}
+          vendors={vendors.data ?? []}
+          vendorsLoading={vendors.isLoading}
+          onReloadVendors={() => vendors.refetch()}
+          onAsk={setAsk}
+        />
 
         <div className="grid gap-x-12 gap-y-12 lg:grid-cols-3">
           <div className="space-y-12 lg:col-span-2">
             {o.type !== "ADVANCE" && (
-              <Card
-                title={`Items (${live.length}${live.length !== items.length ? ` + ${items.length - live.length} cancelled` : ""})`}
-                actions={
-                  edit &&
-                  itemsEditable &&
-                  live.length > 1 && (
-                    <div className="flex flex-wrap gap-2">
-                      {count("SENT_TO_VENDOR") > 0 && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={act.isPending}
-                          onClick={() => act.mutate({ path: "items/move", body: { from: ["SENT_TO_VENDOR"], to: "IN_MAKING" } })}
-                        >
-                          All sent → In making
-                        </Button>
-                      )}
-                      {count("SENT_TO_VENDOR") + count("IN_MAKING") > 0 && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={act.isPending}
-                          onClick={() =>
-                            act.mutate({ path: "items/move", body: { from: ["SENT_TO_VENDOR", "IN_MAKING"], to: "RECEIVED_QC" } })
-                          }
-                        >
-                          All at vendors → Received
-                        </Button>
-                      )}
-                    </div>
-                  )
-                }
-              >
-                {edit && groups.length > 0 && itemsEditable && (
-                  <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-                    <span className="text-muted-foreground">Send together:</span>
-                    {groups.map((g) => (
-                      <a
-                        key={g[0].vendorId}
-                        className={buttonVariants({ variant: "outline", size: "sm" })}
-                        target="_blank"
-                        rel="noreferrer"
-                        href={whatsappUrl(g[0].vendor?.phone, vendorMessageMany(o, g))}
-                      >
-                        <MessageCircle aria-hidden /> {g.length} items to {g[0].vendor?.name}
-                      </a>
-                    ))}
-                  </div>
-                )}
+              <Card title={`Items (${live.length}${live.length !== items.length ? ` + ${items.length - live.length} cancelled` : ""})`}>
                 {items.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No items yet.{edit && !archived ? " Use “Add item”." : ""}</p>
                 ) : (
@@ -358,6 +195,8 @@ function Order({ o }: { o: OrderDetail }) {
                         o={o}
                         it={it}
                         vendors={vendors.data ?? []}
+                        vendorsLoading={vendors.isLoading}
+                        onReloadVendors={() => vendors.refetch()}
                         editable={itemsEditable}
                         photos={o.photos.filter((p) => p.itemId === it.id)}
                         onPhotosChanged={reload}

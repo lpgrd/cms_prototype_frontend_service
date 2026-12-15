@@ -811,6 +811,8 @@ export interface OrderItemDetail {
   vendorId: string | null;
   vendorDueDate: string | null;
   vendorToken: string;
+  /** The short form of the vendor link: /v/<vendorCode>. */
+  vendorCode: string;
   stage: ItemStage;
   receivedOn: string | null;
   vendor: VendorSummary | null;
