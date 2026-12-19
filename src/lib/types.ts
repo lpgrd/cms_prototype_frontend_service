@@ -883,6 +883,20 @@ export interface CustomerSuggestion {
   city: string | null;
 }
 
+// ---- Vendors and the vendor book (backend: modules/vendors) ----
+
+export type Metal = "gold" | "silver" | "diamond";
+export type BookKind = "IN" | "OUT" | "CONVERT" | "ADJUST";
+export type Direction = "TO_MONEY" | "TO_METAL";
+
+/** Gold and silver in fine grams (999), diamond in carats, money in rupees. + = we owe the vendor, − = they owe us. */
+export interface Balances {
+  gold: number;
+  silver: number;
+  diamond: number;
+  money: number;
+}
+
 export interface VendorStats {
   atVendor: number;
   overdue: number;
@@ -904,93 +918,78 @@ export interface Vendor {
   ifsc: string | null;
   upiId: string | null;
   notes: string | null;
+  /** What the vendor book shows for this vendor. */
+  bookMetals: Metal[];
+  /** The gold / silver balance is also shown at this touch (null: 999 only). */
+  goldTouch: number | null;
+  silverTouch: number | null;
   createdAt: string;
   updatedAt: string;
   stats: VendorStats;
-  /** Only on the vendors list. */
-  balance?: VendorBalance;
 }
 
-export interface VendorBalance {
-  outstanding: number;
-  gramsUnfixed: number;
-  openBills: number;
-  overdueBills: number;
-  lastActivity: string | null;
+/** A row of GET /vendors. */
+export interface VendorRow extends Vendor {
+  balance: Balances & { lastEntry: string | null; entries: number };
 }
 
-export type VendorEntryKind = "PURCHASE" | "RATE_FIX" | "BILL" | "PAYMENT" | "METAL_GIVEN" | "ADJUSTMENT";
-export type PayMode = "BANK" | "UPI" | "CASH" | "CHEQUE" | "OTHER";
-export type VendorDocKind = "BILL" | "RECEIPT" | "PURCHASE" | "RATE_FIX" | "OTHER";
-export type BillState = "PAID" | "PART" | "UNPAID";
-
-export interface VendorEntry {
+export interface BookPhoto {
   id: string;
-  vendorId: string;
-  kind: VendorEntryKind;
-  entryDate: string;
-  category: string | null;
-  weightG: string | null;
-  pieces: number | null;
-  touchPct: string | null;
-  rate: string | null;
-  amount: string | null;
-  refNo: string | null;
-  payMode: PayMode | null;
-  dueDate: string | null;
-  billId: string | null;
-  description: string | null;
-  notes: string | null;
-  summary: string;
-  createdBy: { id: string; name: string } | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface LedgerEntry extends VendorEntry {
-  balance: { money: number; grams: number };
-  bill: { paid: number; balance: number; state: BillState } | null;
-  docCount: number;
-}
-
-export interface VendorDocMeta {
-  id: string;
-  vendorId?: string;
-  entryId: string | null;
-  kind: VendorDocKind;
+  bookEntryId: string | null;
   fileName: string | null;
   contentType: string;
   byteSize: number;
-  note: string | null;
   createdAt: string;
 }
 
-export interface VendorLedger {
-  vendor: Vendor;
-  totals: {
-    billed: number;
-    paid: number;
-    adjusted: number;
-    outstanding: number;
-    fixedAmount: number;
-    fixedUnbilled: number;
-    unbilledFixes: number;
-    paidOnAccount: number;
-    gramsUnfixed: number;
-  };
-  byCategory: Record<string, { bought: number; fixed: number; given: number; adjusted: number; unfixed: number }>;
-  openBills: number;
-  overdueBills: number;
-  entries: LedgerEntry[];
-  docs: VendorDocMeta[];
+export interface BookEntry {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  vendorId: string;
+  entryDate: string;
+  kind: BookKind;
+  goldWeightG: number | null;
+  goldTouch: number | null;
+  goldFineG: number | null;
+  silverWeightG: number | null;
+  silverTouch: number | null;
+  silverFineG: number | null;
+  diamondCt: number | null;
+  amount: number | null;
+  goldIn: boolean;
+  silverIn: boolean;
+  diamondIn: boolean;
+  moneyIn: boolean;
+  metal: Metal | null;
+  rate: number | null;
+  direction: Direction | null;
+  side: 1 | -1 | null;
+  isBill: boolean;
+  billNo: string | null;
+  note: string | null;
+  goldEffect: number;
+  silverEffect: number;
+  diamondEffect: number;
+  moneyEffect: number;
+  voidedAt: string | null;
+  voidReason: string | null;
+  voidedBy: { id: string; name: string } | null;
+  createdBy: { id: string; name: string } | null;
+  /** "Gold 19.620 g @92 = 18.050 g fine · ₹4,500". */
+  summary: string;
+  photos: BookPhoto[];
 }
 
-export interface DueBill extends Omit<VendorEntry, "summary" | "createdBy"> {
-  vendor: { id: string; name: string };
-  paid: number;
-  balance: number;
-  state: BillState;
-  overdue: boolean;
+/** A row of GET /vendors/:id/book: with the balances after it. */
+export interface BookRow extends BookEntry {
+  after: Balances;
+}
+
+export interface VendorBook {
+  vendor: Vendor;
+  balance: Balances;
+  entries: BookRow[];
 }
 
 export interface StoreDevice {
