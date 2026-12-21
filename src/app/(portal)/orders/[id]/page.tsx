@@ -47,6 +47,7 @@ import type { OrderDetail, OrderStage, VendorSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useCan } from "@/providers/auth";
 import { ItemCard } from "../_components/item-card";
+import { OrderDatesForm } from "../_components/order-dates";
 import { PhotoStrip } from "../_components/photos";
 import { orderKey, useOrder } from "../_components/use-order";
 import { type OrderAsk, OrderSteps, useOrderAction } from "../_components/order-steps";
@@ -89,6 +90,7 @@ function Order({ o }: { o: OrderDetail }) {
   });
 
   const [hold, setHold] = useState(o.holdUntil ?? "");
+  const [changingDates, setChangingDates] = useState(false);
   const [note, setNote] = useState("");
   const [ask, setAsk] = useState<OrderAsk | null>(null);
   const act = useOrderAction(o, () => setAsk(null));
@@ -110,6 +112,8 @@ function Order({ o }: { o: OrderDetail }) {
   const flow = STAGE_FLOW[o.type];
   const itemsEditable = isCustom && !archived && VENDOR_PHASE.includes(o.stage);
   const holdMax = addDays(o.bookedOn, HOLD_MAX_DAYS);
+  // Change request (Dec 2026): delivery and vendor due dates can be changed while the order is open.
+  const datesEditable = edit && !archived && !CLOSED_STAGES.includes(o.stage) && o.type !== "ADVANCE";
   const holdEnded = o.stage === "RESERVED" && !!o.holdUntil && o.holdUntil < storeToday();
   const linkButton = buttonVariants({ variant: "outline" });
 
@@ -288,7 +292,21 @@ function Order({ o }: { o: OrderDetail }) {
                 ]}
               />
             </Card>
-            <Card title="Dates and money">
+            <Card
+              title="Dates and money"
+              actions={
+                datesEditable && !changingDates ? (
+                  <Button size="sm" variant="ghost" onClick={() => setChangingDates(true)}>
+                    Change dates
+                  </Button>
+                ) : undefined
+              }
+            >
+              {changingDates && (
+                <div className="mb-4">
+                  <OrderDatesForm o={o} onDone={() => setChangingDates(false)} />
+                </div>
+              )}
               <DefinitionList
                 items={[
                   ["Booked", day(o.bookedOn)],

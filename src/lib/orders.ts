@@ -3,7 +3,24 @@
 import type { ItemStage, OrderCategory, OrderStage, OrderType } from "@/lib/types";
 
 export const DELIVERY_DAYS = 30;
-export const VENDOR_DAYS = 15;
+
+/**
+ * Vendor due date from the delivery date (change request, Dec 2026; same as vendorDueFor in the backend):
+ * no delivery date → booked + 30, so due booked + 15; delivery a month (30 days) or more after booking → due 15 days
+ * before delivery; sooner → due 5 days before. Never before booking.
+ */
+export const VENDOR_LEAD_DAYS = 15;
+export const VENDOR_LEAD_DAYS_SHORT = 5;
+
+export function vendorDueFor(bookedOn: string, promisedDate: string | null) {
+  const delivery = promisedDate || addDays(bookedOn, DELIVERY_DAYS);
+  const days = Math.round((Date.parse(`${delivery}T00:00:00Z`) - Date.parse(`${bookedOn}T00:00:00Z`)) / 86_400_000);
+  const due = addDays(delivery, -(days >= DELIVERY_DAYS ? VENDOR_LEAD_DAYS : VENDOR_LEAD_DAYS_SHORT));
+  return due < bookedOn ? bookedOn : due;
+}
+
+/** The rule in words, for hints beside the vendor due date. */
+export const VENDOR_DUE_HINT = `${VENDOR_LEAD_DAYS} days before delivery (${VENDOR_LEAD_DAYS_SHORT} if delivery is under a month after booking)`;
 export const HOLD_DEFAULT_DAYS = 30;
 export const HOLD_MAX_DAYS = 90;
 
