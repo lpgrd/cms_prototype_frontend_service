@@ -6,7 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button, Input, SelectInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import { addDays, VENDOR_DAYS } from "@/lib/orders";
+import { vendorDueFor } from "@/lib/orders";
 import type { OrderDetail, OrderItemDetail, VendorSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useOrderSaved } from "./use-order";
@@ -44,7 +44,7 @@ export function VendorPicker({
   compact?: boolean;
 }) {
   const [vendorId, setVendorId] = useState(it.vendorId ?? "");
-  const [due, setDue] = useState(it.vendorDueDate ?? addDays(o.bookedOn, VENDOR_DAYS));
+  const [due, setDue] = useState(it.vendorDueDate ?? vendorDueFor(o.bookedOn, o.promisedDate));
   const act = useItemAction(it, onDone);
   const choices = vendors.filter((v) => v.isActive !== false || v.id === it.vendorId);
   const unchanged = vendorId === it.vendorId && due === it.vendorDueDate;
