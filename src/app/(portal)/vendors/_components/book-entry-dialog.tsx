@@ -31,6 +31,7 @@ import {
   uploadReceipt,
   vendorMetals,
   vendorTouch,
+  parseTouch,
 } from "@/lib/vendor-book";
 import type { Balances, BookEntry, BookKind, BookPhoto, Direction, Metal, Vendor } from "@/lib/types";
 
@@ -191,7 +192,7 @@ export function BookEntryDialog({
 
   const touchOf = (m: "gold" | "silver") => {
     const l = lines[m][0];
-    return l.pick === "999" ? 100 : l.pick === "vendor" ? (vendorTouch(vendor, m) ?? 100) : toNum(l.other);
+    return l.pick === "999" ? 100 : l.pick === "vendor" ? (vendorTouch(vendor, m) ?? 100) : parseTouch(l.other);
   };
 
   const draft: Draft = {
@@ -253,7 +254,8 @@ export function BookEntryDialog({
         if (!l.weight.trim()) continue;
         if (bad(draft[m.key].weight)) return `${m.label}: weight must be more than 0.`;
         const t = draft[m.key].touch;
-        if (t === null || Number.isNaN(t) || t <= 0 || t > 100) return `${m.label}: touch must be between 0 and 100 (999 is 100).`;
+        if (t === null)
+          return l.other.trim() ? `${m.label}: touch must be like 92, 91.6 or 916.` : `${m.label}: enter the touch, e.g. 92 or 916.`;
         Object.assign(b, { [`${m.key}WeightG`]: draft[m.key].weight, [`${m.key}Touch`]: t, [`${m.key}In`]: l.inBook });
       }
       if (amount.trim()) {
@@ -389,12 +391,16 @@ export function BookEntryDialog({
                       <Input
                         inputMode="decimal"
                         aria-label={`${m.label} touch %`}
-                        placeholder={String(m.quick[0])}
+                        placeholder="92 / 916"
                         className="h-8 w-24"
                         value={l.other}
                         autoFocus
                         onChange={(e) => set({ ...l, other: decimal(e.target.value) })}
                       />
+                    )}
+                    {/* 916 is read as 91.6: say so, so nobody is surprised by the fine grams. */}
+                    {l.pick === "other" && draft[m.key].touch !== null && Number(l.other) > 100 && (
+                      <span className="text-muted-foreground">= {touchLabel(draft[m.key].touch!)}%</span>
                     )}
                     {fine !== null && draft[m.key].touch !== 100 && (
                       <span className="tabular ml-auto text-muted-foreground">= {grams(fine)} fine</span>
