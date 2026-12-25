@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { useCan } from "@/providers/auth";
 import { useItemAction, VendorPicker } from "./item-actions";
 import { useOrderSaved } from "./use-order";
-import { SendToVendor, useVendorSend } from "./vendor-link";
+import { SendToVendor, ToGroupButton, useVendorSend } from "./vendor-link";
 
 /* ---------- Rules for the steps ---------- */
 
@@ -637,6 +637,7 @@ function SentActions({ o, it, lead }: { o: OrderDetail; it: OrderItemDetail; lea
       <Button size="sm" variant="secondary" icon={<MessageCircle className="size-4" aria-hidden />} loading={v.preparing} onClick={v.send}>
         WhatsApp{v.photoCount ? ` + ${v.photoCount} photo${v.photoCount > 1 ? "s" : ""}` : ""}
       </Button>
+      <ToGroupButton v={v} />
       <ItemMoveButton
         it={it}
         to="IN_MAKING"
