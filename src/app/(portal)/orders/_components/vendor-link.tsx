@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Copy, ExternalLink, MessageCircle, RefreshCw } from "lucide-react";
+import { Copy, ExternalLink, MessageCircle, RefreshCw, Users } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button, ConfirmDialog, Input } from "@/components/ui";
@@ -66,6 +66,9 @@ const useCanShareFiles = () => useSyncExternalStore(noSubscribe, canShareFiles, 
  * with the photos attached and the message as their caption (the vendor's chat is picked in WhatsApp; a web page can't
  * attach photos to a chat it opens). Otherwise: the vendor's chat with the message. The photos are fetched ahead,
  * because browsers only allow the share sheet straight after the click.
+ *
+ * `toGroup` is for vendors reached in a WhatsApp group: WhatsApp's "Send to…" list with the message, where any chat or
+ * group can be picked (no link can open one particular group with a message).
  */
 export function useVendorSend(o: OrderDetail, items: OrderItemDetail[]) {
   const ids = new Set(items.map((i) => i.id));
@@ -92,8 +95,7 @@ export function useVendorSend(o: OrderDetail, items: OrderItemDetail[]) {
 
   const textOnly = () => window.open(whatsappUrl(phone, text), "_blank", "noopener");
 
-  const send = async () => {
-    if (!withPhotos || !files.data) return textOnly();
+  const share = async () => {
     // Copied as well: if WhatsApp drops the caption, it can be pasted.
     navigator.clipboard?.writeText(text).catch(() => {});
     try {
@@ -103,20 +105,45 @@ export function useVendorSend(o: OrderDetail, items: OrderItemDetail[]) {
       if ((e as Error).name !== "AbortError") toast.error((e as Error).message);
     }
   };
+  const ready = withPhotos && !!files.data;
+  const send = () => (ready ? share() : textOnly());
+  const toGroup = () => {
+    if (ready) return share();
+    window.open(whatsappUrl(null, text), "_blank", "noopener");
+  };
 
-  return { text, send, photoCount: withPhotos ? photos.length : 0, preparing: withPhotos && files.isLoading };
+  return { text, send, toGroup, photoCount: withPhotos ? photos.length : 0, preparing: withPhotos && files.isLoading };
 }
 
 const photosLabel = (n: number) => (n ? ` + ${n} photo${n > 1 ? "s" : ""}` : "");
+
+/** Opens WhatsApp's chat list to pick a group (with the photos, through the share sheet, when there are any). */
+export function ToGroupButton({ v }: { v: ReturnType<typeof useVendorSend> }) {
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      icon={<Users className="size-4" aria-hidden />}
+      loading={v.preparing}
+      onClick={v.toGroup}
+      title="Pick a WhatsApp group (or any chat) to send to"
+    >
+      To a group
+    </Button>
+  );
+}
 
 /** "Send together": several items to one vendor in one message. */
 export function SendToVendor({ o, items, label }: { o: OrderDetail; items: OrderItemDetail[]; label: string }) {
   const v = useVendorSend(o, items);
   return (
-    <Button size="sm" variant="secondary" icon={<MessageCircle className="size-4" aria-hidden />} loading={v.preparing} onClick={v.send}>
-      {label}
-      {photosLabel(v.photoCount)}
-    </Button>
+    <>
+      <Button size="sm" variant="secondary" icon={<MessageCircle className="size-4" aria-hidden />} loading={v.preparing} onClick={v.send}>
+        {label}
+        {photosLabel(v.photoCount)}
+      </Button>
+      <ToGroupButton v={v} />
+    </>
   );
 }
 
@@ -152,6 +179,7 @@ export function VendorLinkPanel({
         <Button size="sm" icon={<MessageCircle className="size-4" aria-hidden />} loading={v.preparing} onClick={v.send}>
           WhatsApp{photosLabel(v.photoCount)}
         </Button>
+        <ToGroupButton v={v} />
         {v.photoCount > 0 && (
           <a
             className={buttonVariants({ variant: "outline", size: "sm" })}

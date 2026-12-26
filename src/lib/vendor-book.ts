@@ -38,6 +38,20 @@ export const ZERO: Balances = { gold: 0, silver: 0, diamond: 0, money: 0 };
 /** Below this a balance counts as settled. */
 export const eps = (k: keyof Balances) => (k === "money" ? 0.005 : 0.0005);
 export const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * A touch as typed, as a percentage (what the book stores: 999 = 100). Shops write touch both ways: as a
+ * percentage (92, 91.6) and in parts per thousand (916, 925, 750). A number over 100 is read as parts per thousand,
+ * so 916 → 91.6; 999 (and 1000) is pure, 100. Null when it isn't a number or is over 1000.
+ */
+export function parseTouch(s: string): number | null {
+  const t = s.trim();
+  if (!t) return null;
+  const n = Number(t);
+  if (!Number.isFinite(n) || n <= 0 || n > 1000) return null;
+  if (n <= 100) return n;
+  return n >= 999 ? 100 : r2(n / 10);
+}
 export const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** Metals shown for a vendor: what it deals in, plus any that still has a balance. */

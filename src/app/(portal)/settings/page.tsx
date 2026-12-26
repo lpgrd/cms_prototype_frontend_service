@@ -1,16 +1,18 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { Button, ErrorState, Field, Input, MaskedInput, PageHeader, Spinner, Textarea } from "@/components/ui";
+import { Button, ConfirmDialog, ErrorState, Field, Input, MaskedInput, PageHeader, Spinner, Textarea } from "@/components/ui";
+import { dateTime } from "@/lib/format";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import type { Settings } from "@/lib/types";
-import { useCan } from "@/providers/auth";
+import { useCan, useMe } from "@/providers/auth";
 
 export default function SettingsPage() {
   const can = useCan();
+  const { data: me } = useMe();
   return (
     <>
       <PageHeader
@@ -18,6 +20,7 @@ export default function SettingsPage() {
         description="How the store appears and how partner points work. People, roles and store phones are under Team."
       />
       {can("settings.manage") && <StoreSettings />}
+      {me?.isSuperadmin && <ConnectedApps />}
     </>
   );
 }
@@ -154,5 +157,97 @@ function StoreSettings() {
         </div>
       )}
     </form>
+  );
+}
+
+interface Connection {
+  id: string;
+  app: string;
+  user: { id: string; name: string; email: string | null } | null;
+  approvedAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string;
+}
+
+/**
+ * MCP apps (e.g. Claude) that a superadmin connected over OAuth. They act as that superadmin; disconnecting ends
+ * their access at once. Connecting starts in the app: add the server URL below as a custom connector.
+ */
+function ConnectedApps() {
+  const qc = useQueryClient();
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["mcp-connections"],
+    queryFn: () => api.get<{ connections: Connection[]; url: string }>("/mcp-connections"),
+  });
+  const [ending, setEnding] = useState<Connection | null>(null);
+  const end = useMutation({
+    mutationFn: (id: string) => api.delete(`/mcp-connections/${id}`),
+    onSuccess: () => {
+      setEnding(null);
+      qc.invalidateQueries({ queryKey: ["mcp-connections"] });
+      toast.success("App disconnected");
+    },
+  });
+
+  return (
+    <SettingsSection
+      title="Connected apps"
+      description={
+        <>
+          AI apps such as Claude can work with GJ-CRM through MCP, as the superadmin who connects them. In the app, add a custom connector
+          with this URL, then approve it here when asked. Superadmins only.
+        </>
+      }
+    >
+      {isLoading ? (
+        <Spinner rows={2} label="Loading connected apps…" />
+      ) : error ? (
+        <ErrorState error={error} />
+      ) : (
+        <div className="max-w-2xl space-y-5">
+          <Field label="MCP server URL">
+            <div className="flex gap-2">
+              <Input readOnly value={data!.url} className="font-mono" onFocus={(e) => e.currentTarget.select()} />
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => navigator.clipboard.writeText(data!.url).then(() => toast.success("URL copied"))}
+              >
+                Copy
+              </Button>
+            </div>
+          </Field>
+          {data!.connections.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No apps connected.</p>
+          ) : (
+            <ul className="divide-y divide-border rounded-xl border border-border">
+              {data!.connections.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{c.app}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {c.user?.name ?? "Unknown"} · connected {dateTime(c.approvedAt)} ·{" "}
+                      {c.lastUsedAt ? `last used ${dateTime(c.lastUsedAt)}` : "not used yet"}
+                    </p>
+                  </div>
+                  <Button variant="secondary" size="sm" onClick={() => setEnding(c)}>
+                    Disconnect
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={!!ending}
+        onClose={() => setEnding(null)}
+        title={`Disconnect ${ending?.app ?? "app"}?`}
+        description="It loses access at once. To use it again, connect it from the app and approve it here."
+        confirmLabel="Disconnect"
+        loading={end.isPending}
+        onConfirm={() => ending && end.mutate(ending.id)}
+      />
+    </SettingsSection>
   );
 }

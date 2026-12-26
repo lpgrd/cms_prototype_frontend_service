@@ -41,9 +41,10 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
     if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
       // Full navigation on purpose: drops all cached client state from the expired session.
       const here = window.location.pathname;
+      const back = here + window.location.search;
       const signIn = here === "/partner" || here.startsWith("/partner/") ? "/partner/login" : "/login";
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.href = `${signIn}?next=${encodeURIComponent(here)}`;
+      window.location.href = `${signIn}?next=${encodeURIComponent(back)}`;
     }
     throw new ApiError(res.status, err.code ?? "ERROR", err.message ?? "Request failed", err.details);
   }

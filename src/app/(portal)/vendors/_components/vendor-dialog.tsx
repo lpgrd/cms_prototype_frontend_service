@@ -8,7 +8,7 @@ import { Alert, Button, Checkbox, Field, Input, MaskedInput, Modal, SelectInput,
 import { api, ApiError, errorMessage } from "@/lib/api";
 import type { Metal, Vendor } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { METALS } from "@/lib/vendor-book";
+import { METALS, parseTouch } from "@/lib/vendor-book";
 
 type Form = Record<
   "name" | "phone" | "speciality" | "accountName" | "bankName" | "bankBranch" | "accountNo" | "ifsc" | "upiId" | "notes",
@@ -47,10 +47,12 @@ export function VendorDialog({ vendor, onClose }: { vendor: Vendor | null; onClo
   const touchValue = (m: "gold" | "silver") => {
     const t = touch[m];
     if (!t.pick) return null;
-    return Number(t.pick === "other" ? t.other : t.pick);
+    return t.pick === "other" ? parseTouch(t.other) : Number(t.pick);
   };
   const touchOk = (m: "gold" | "silver") => {
     const v = touchValue(m);
+    // "Other…" left empty or unreadable is not "999 only": ask for it. 999 itself is "999 only".
+    if (touch[m].pick === "other") return v !== null && v < 100;
     return v === null || (v > 0 && v < 100);
   };
   const book = () => ({ bookMetals: metals, goldTouch: touchValue("gold"), silverTouch: touchValue("silver") });
@@ -138,7 +140,7 @@ export function VendorDialog({ vendor, onClose }: { vendor: Vendor | null; onClo
                     key={m}
                     label={`${def.label} balance`}
                     hint="Kept in 999 (fine). Also shows it at this vendor's touch."
-                    error={touchOk(m) ? undefined : "A touch between 1 and 99.99"}
+                    error={touchOk(m) ? undefined : "A touch like 92, 91.6 or 916 (for 999, pick 999 only)"}
                   >
                     <div className="flex gap-2">
                       <SelectInput
@@ -152,7 +154,7 @@ export function VendorDialog({ vendor, onClose }: { vendor: Vendor | null; onClo
                         <Input
                           inputMode="decimal"
                           className="w-24"
-                          placeholder="91.75"
+                          placeholder="92 / 916"
                           aria-label={`${def.label} touch %`}
                           value={touch[m].other}
                           onChange={(e) => setTouch((t) => ({ ...t, [m]: { ...t[m], other: e.target.value.replace(/[^\d.]/g, "") } }))}
