@@ -38,7 +38,7 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   // Camera and location stay available to this site only: the partner-code QR scanner and the field app (/field)
   // use the camera; the field app reads GPS to record where ad boards stand.
-  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self), payment=()" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(self), payment=()" },
 ];
 
 const nextConfig: NextConfig = {

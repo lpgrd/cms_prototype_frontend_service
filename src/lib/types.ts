@@ -842,6 +842,8 @@ export interface OrderDetail extends Omit<OrderRow, "items"> {
   convertedFromAdvance: boolean;
   items: OrderItemDetail[];
   photos: OrderPhoto[];
+  /** Change request (Dec 2026): shop only. */
+  voiceNotes: OrderVoiceNote[];
   events: OrderEvent[];
 }
 
@@ -873,6 +875,8 @@ export interface SaveOrder {
     vendorNotes?: string | null;
     tagNo?: string | null;
   }[];
+  /** Change request (Dec 2026): voice notes follow this new order, so its details can come later. */
+  withVoiceNotes?: boolean;
 }
 
 /** An existing customer offered on the order form as the phone or name is typed. */
@@ -1204,4 +1208,12 @@ export interface OutReason {
 export interface StaffSettings extends ShopHours {
   counters: StaffCounter[];
   reasons: OutReason[];
+}
+
+/** A voice note on an order (Change request, Dec 2026). */
+export interface OrderVoiceNote {
+  id: string;
+  createdAt: string;
+  durationMs: number;
+  by: string;
 }

@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { useCan } from "@/providers/auth";
 import { Combo, popupClass, popupItemClass } from "./combo";
 import { PhotoPicker, uploadOrderPhoto } from "./photos";
+import { type Recording, uploadVoiceNote, VoicePlayer, VoiceRecorder } from "./voice";
 import { orderKey } from "./use-order";
 
 // The Orders app's booking form (store_apps/apps/orders/src/components/order-form.tsx), for the portal. Booking needs
@@ -68,6 +69,12 @@ const draftFrom = (it: OrderItemDetail): ItemDraft => ({
   tagNo: it.tagNo ?? "",
   files: [],
 });
+/** An item nothing was typed into (Change request, Dec 2026: left out when voice notes carry the details). */
+const isBlankItem = (it: ItemDraft) =>
+  !it.id &&
+  !it.files.length &&
+  ![it.itemType, it.description, it.approxWeightG, it.size, it.stones, it.changesFromImage, it.vendorNotes, it.tagNo].some((v) => v.trim());
+
 const blankItem = (category = DEFAULT_ITEM_CATEGORY): ItemDraft => ({
   key: newKey(),
   hasVendor: false,
@@ -136,6 +143,10 @@ export function OrderForm({
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
   const [receipts, setReceipts] = useState<File[]>([]);
+  /** Voice notes recorded while booking (Change request, Dec 2026): saved with the order, like the photos. */
+  const [voices, setVoices] = useState<Recording[]>([]);
+  /** With voice notes (new or already on the order) only the Magna order no. is needed: the rest can follow. */
+  const detailsLater = voices.length > 0 || (existing?.voiceNotes?.length ?? 0) > 0;
   const [returning, setReturning] = useState<CustomerSuggestion | null>(null);
 
   const [items, setItems] = useState<ItemDraft[]>(() => {
@@ -229,15 +240,19 @@ export function OrderForm({
     setError(null);
     const phone = cleanPhone(f.phone);
     if (phone && phone.length !== 10) return setError({ message: "The phone number needs 10 digits, or leave it empty." });
-    if (f.rateFixed && !(Number(f.rate) > 0)) return setError({ message: "Enter the fixed rate." });
+    if (!f.magnaOrderNo.trim()) return setError({ message: "Enter the Magna order no." });
+    if (!detailsLater && f.rateFixed && !(Number(f.rate) > 0)) return setError({ message: "Enter the fixed rate." });
     if (isReserved && f.holdUntil > holdMax)
       return setError({ message: `A piece can be held at most ${HOLD_MAX_DAYS} days from booking (until ${day(holdMax)}).` });
-    if (!isAdvance && items.length === 0) return setError({ message: "Add at least one item." });
-    if (isCustom && items.some((it) => !it.itemType.trim())) return setError({ message: "Choose the item type of every item." });
-    if (isReserved && items.some((it) => !it.tagNo.trim())) return setError({ message: "Enter the tag / barcode no. of every piece." });
+    if (!detailsLater && !isAdvance && items.length === 0) return setError({ message: "Add at least one item." });
+    if (!detailsLater && isCustom && items.some((it) => !it.itemType.trim()))
+      return setError({ message: "Choose the item type of every item." });
+    if (!detailsLater && isReserved && items.some((it) => !it.tagNo.trim()))
+      return setError({ message: "Enter the tag / barcode no. of every piece." });
     if ((isAdvance || f.advanceAmount) && Number.isNaN(Number(f.advanceAmount || 0)))
       return setError({ message: "The advance must be a number." });
 
+    const sentItems = detailsLater ? items.filter((it) => !isBlankItem(it)) : items;
     const body: SaveOrder = {
       magnaOrderNo: f.magnaOrderNo.trim(),
       type: current,
@@ -248,13 +263,14 @@ export function OrderForm({
       promisedDate: f.promisedDate || null,
       holdUntil: isReserved ? f.holdUntil : null,
       advanceAmount: Number(f.advanceAmount || 0),
-      rateFixed: f.rateFixed,
-      rate: f.rateFixed ? Number(f.rate) : null,
+      rateFixed: f.rateFixed && (!detailsLater || Number(f.rate) > 0),
+      rate: f.rateFixed && Number(f.rate) > 0 ? Number(f.rate) : null,
       priority: isCustom && f.priority,
       internalNotes: f.internalNotes.trim() || null,
+      ...(!editing && voices.length ? { withVoiceNotes: true } : {}),
       items: isAdvance
         ? []
-        : items.map((it) => ({
+        : sentItems.map((it) => ({
             ...(it.id ? { id: it.id } : {}),
             itemType: it.itemType.trim() || null,
             description: it.description.trim() || null,
@@ -288,7 +304,7 @@ export function OrderForm({
     const uploads: Promise<unknown>[] = [];
     let newIdx = 0;
     if (!isAdvance) {
-      for (const it of items) {
+      for (const it of sentItems) {
         const itemId = it.id ?? newSaved[newIdx++]?.id;
         for (const file of it.files) if (itemId) uploads.push(uploadOrderPhoto(saved.id, file, { itemId }));
       }
@@ -296,7 +312,11 @@ export function OrderForm({
     for (const file of receipts) uploads.push(uploadOrderPhoto(saved.id, file, { kind: "RECEIPT" }));
     const results = await Promise.allSettled(uploads);
     const failed = results.filter((r) => r.status === "rejected").length;
+    const voiceResults = await Promise.allSettled(voices.map((v) => uploadVoiceNote(saved.id, v)));
+    const voiceFailed = voiceResults.filter((r) => r.status === "rejected").length;
     if (failed) toast.error(`The order is saved, but ${failed} photo(s) did not upload. Add them again on the order page.`);
+    if (voiceFailed)
+      toast.error(`The order is saved, but ${voiceFailed} voice note(s) did not upload. Record them again on the order page.`);
     else toast.success(editing ? "Order saved" : `Order #${saved.magnaOrderNo} booked`);
     qc.invalidateQueries({ queryKey: ["orders"] });
     qc.invalidateQueries({ queryKey: orderKey(saved.id) });
@@ -304,7 +324,7 @@ export function OrderForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-10">
+    <form onSubmit={submit} noValidate={detailsLater} className="space-y-10">
       {editing ? (
         canChangeType && (
           <Card boxed>
@@ -337,6 +357,32 @@ export function OrderForm({
             change type
           </button>
         </div>
+      )}
+
+      {!editing && (
+        <Card title="Voice notes">
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">
+              Say what the customer wants: up to 5 minutes each, as many as you need. Shop only, never sent to vendors.
+            </p>
+            {voices.map((v, i) => (
+              <VoicePlayer
+                key={i}
+                src={v.blob}
+                durationMs={v.durationMs}
+                label={`Voice note ${i + 1} · saved with the order`}
+                onDelete={() => setVoices((all) => all.filter((x) => x !== v))}
+              />
+            ))}
+            {voices.length > 0 && (
+              <Alert tone="info">With a voice note, only the Magna order no. is needed now. Fill in the rest later from the order.</Alert>
+            )}
+            <VoiceRecorder
+              onRecorded={(r) => setVoices((all) => [...all, r])}
+              label={voices.length ? "Record another" : "Record voice note"}
+            />
+          </div>
+        </Card>
       )}
 
       <Card title="Order and customer">
@@ -590,7 +636,14 @@ export function OrderForm({
       )}
 
       <Card title="Notes">
-        <Field label="Internal notes" hint="For the shop only: never shown to vendors">
+        <Field
+          label="Internal notes"
+          hint={
+            voices.length
+              ? `For the shop only: never shown to vendors. ${voices.length} voice note(s) recorded above go here too.`
+              : "For the shop only: never shown to vendors"
+          }
+        >
           <Textarea
             placeholder={
               isAdvance ? "What the customer is thinking of buying, follow-up notes" : "Customer requests, payment talk, reminders"
