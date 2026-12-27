@@ -49,6 +49,7 @@ import { useCan } from "@/providers/auth";
 import { ItemCard } from "../_components/item-card";
 import { OrderDatesForm } from "../_components/order-dates";
 import { PhotoStrip } from "../_components/photos";
+import { VoiceNotes } from "../_components/voice";
 import { orderKey, useOrder } from "../_components/use-order";
 import { type OrderAsk, OrderSteps, useOrderAction } from "../_components/order-steps";
 
@@ -170,6 +171,11 @@ function Order({ o }: { o: OrderDetail }) {
       />
 
       <div className="space-y-12">
+        {o.type !== "ADVANCE" && !o.items.length && (o.voiceNotes?.length ?? 0) > 0 && (
+          <Alert tone="warning">
+            Booked with a voice note only: listen to it under Internal notes, then edit the order to add its items.
+          </Alert>
+        )}
         {archived && (
           <Alert tone="info">
             Archived on {day(o.archivedAt!.slice(0, 10))}. Not on the dashboard or in the open lists.
@@ -346,9 +352,12 @@ function Order({ o }: { o: OrderDetail }) {
                 </div>
               </Card>
             )}
-            {o.internalNotes && (
+            {(o.internalNotes || o.voiceNotes?.length || (edit && !archived)) && (
               <Card title="Internal notes">
-                <p className="text-sm whitespace-pre-wrap">{o.internalNotes}</p>
+                <div className="space-y-3">
+                  {o.internalNotes && <p className="text-sm whitespace-pre-wrap">{o.internalNotes}</p>}
+                  <VoiceNotes orderId={o.id} notes={o.voiceNotes ?? []} canRecord={edit && !archived} />
+                </div>
               </Card>
             )}
           </div>
