@@ -60,6 +60,75 @@ function micError(e: unknown) {
   return "Microphone not allowed. Click the lock or settings icon next to the address bar, allow the microphone for this site and reload. On a Mac, also check System Settings > Privacy & Security > Microphone for this browser.";
 }
 
+/**
+ * Live sound level while recording, as moving bars (newest on the right): shows the microphone is picking up sound.
+ * After 3 seconds of silence it says so, as a dead or muted mic records nothing useful.
+ */
+function LiveWave({ stream }: { stream: MediaStream }) {
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const [silent, setSilent] = useState(false);
+
+  useEffect(() => {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const el = canvas.current;
+    if (!Ctx || !el) return;
+    const audio = new Ctx();
+    const analyser = audio.createAnalyser();
+    analyser.fftSize = 1024;
+    audio.createMediaStreamSource(stream).connect(analyser);
+    void audio.resume();
+    const samples = new Float32Array(analyser.fftSize);
+    const BARS = 40;
+    const levels: number[] = Array(BARS).fill(0);
+    let frame = 0;
+    let last = 0;
+    let loudAt = performance.now();
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw);
+      if (now - last < 50) return;
+      last = now;
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (const v of samples) sum += v * v;
+      const level = Math.min(1, Math.sqrt(sum / samples.length) * 6);
+      levels.shift();
+      levels.push(level);
+      if (level > 0.04) loudAt = now;
+      setSilent(now - loudAt > 3000);
+      const dpr = window.devicePixelRatio || 1;
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (el.width !== w * dpr) el.width = w * dpr;
+      if (el.height !== h * dpr) el.height = h * dpr;
+      const g = el.getContext("2d");
+      if (!g) return;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = getComputedStyle(el).color;
+      const step = w / BARS;
+      const bar = Math.max(2, step * 0.55);
+      levels.forEach((l, i) => {
+        const bh = Math.max(2, l * h);
+        g.beginPath();
+        g.roundRect(i * step + (step - bar) / 2, (h - bh) / 2, bar, bh, bar / 2);
+        g.fill();
+      });
+    };
+    frame = requestAnimationFrame(draw);
+    return () => {
+      cancelAnimationFrame(frame);
+      void audio.close();
+    };
+  }, [stream]);
+
+  return (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <canvas ref={canvas} className="h-8 w-full text-destructive" aria-hidden />
+      {silent && <span className="text-xs text-muted-foreground">No sound heard: check the microphone isn&apos;t muted.</span>}
+    </div>
+  );
+}
+
 /** A record button; while recording, the time so far (out of 5:00) and Stop. Stops by itself at 5 minutes. */
 export function VoiceRecorder({
   onRecorded,
@@ -72,6 +141,7 @@ export function VoiceRecorder({
 }) {
   const [elapsed, setElapsed] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stream, setStream] = useState<MediaStream | null>(null);
   const rec = useRef<{ recorder: MediaRecorder; stream: MediaStream; started: number; timer: number } | null>(null);
 
   useEffect(() => () => stopTracks(), []);
@@ -102,6 +172,7 @@ export function VoiceRecorder({
       stopTracks();
       rec.current = null;
       setElapsed(null);
+      setStream(null);
       const blob = new Blob(chunks, { type: recorder.mimeType || type || "audio/mp4" });
       if (blob.size && durationMs >= 500) onRecorded({ blob, durationMs });
     };
@@ -112,6 +183,7 @@ export function VoiceRecorder({
     }, 250);
     rec.current = { recorder, stream, started, timer };
     recorder.start(1000);
+    setStream(stream);
     setElapsed(0);
   }
 
@@ -127,10 +199,11 @@ export function VoiceRecorder({
       ) : (
         <div className="flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2">
           <span className="size-2.5 animate-pulse rounded-full bg-destructive" aria-hidden />
+          {stream && <LiveWave stream={stream} />}
           <span className="font-mono text-sm tabular-nums" role="timer">
             {clock(elapsed)} <span className="text-muted-foreground">/ {clock(MAX_VOICE_NOTE_MS)}</span>
           </span>
-          <Button type="button" size="sm" className="ml-auto" onClick={stop}>
+          <Button type="button" size="sm" onClick={stop}>
             <Square className="size-3.5 fill-current" /> Stop
           </Button>
         </div>
