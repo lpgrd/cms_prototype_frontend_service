@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { LayoutDashboard } from "lucide-react";
 import { AnimatedNumber } from "@/components/animated-number";
+import { QuickAccess } from "@/components/quick-access";
 import { ColumnChart } from "@/components/charts/column-chart";
 import { useCan, useMe } from "@/providers/auth";
 import { Card, Empty, ErrorState, PageHeader, PageSkeleton, Stat, Table, Td, Th } from "@/components/ui";
@@ -58,6 +59,8 @@ export default function DashboardPage() {
         title={`${greeting()}, ${me?.name.split(" ")[0] ?? ""}`}
         description={new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
       />
+
+      {me && <QuickAccess me={me} />}
 
       {nothingShared && (
         <Empty
