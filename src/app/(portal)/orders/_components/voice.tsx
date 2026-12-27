@@ -49,6 +49,17 @@ export async function uploadVoiceNote(orderId: string, r: Recording) {
   return data as VoiceNote;
 }
 
+/** What stopped the microphone, in words staff can act on. */
+function micError(e: unknown) {
+  const name = e instanceof DOMException ? e.name : "";
+  if (name === "NotFoundError" || name === "OverconstrainedError")
+    return "No microphone found on this device. Connect one, or type the note instead.";
+  if (name === "NotReadableError" || name === "AbortError")
+    return "The microphone is busy or blocked by the computer. Close other apps using it (calls, recorders), or check the system's microphone privacy setting.";
+  if (name === "SecurityError") return "Recording is blocked on this page. It needs the site's https address.";
+  return "Microphone not allowed. Click the lock or settings icon next to the address bar, allow the microphone for this site and reload. On a Mac, also check System Settings > Privacy & Security > Microphone for this browser.";
+}
+
 /** A record button; while recording, the time so far (out of 5:00) and Stop. Stops by itself at 5 minutes. */
 export function VoiceRecorder({
   onRecorded,
@@ -79,8 +90,8 @@ export function VoiceRecorder({
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      return setError("Microphone not allowed. Allow it for this site in the browser's settings, or type the note instead.");
+    } catch (e) {
+      return setError(micError(e));
     }
     const recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     const chunks: Blob[] = [];
