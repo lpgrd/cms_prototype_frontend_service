@@ -19,6 +19,7 @@ import { phone as fmtPhone, storeDateTime as fmtDateTime } from "@/lib/format";
 import { day as fmtDate } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 import { useCan } from "@/providers/auth";
+import { VendorPieces } from "../_components/vendor-pieces";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
@@ -68,7 +69,10 @@ export default function VendorPageRoute() {
 function VendorPage() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
-  const manager = useCan()("vendors.manage");
+  const can = useCan();
+  const manager = can("vendors.manage");
+  // Change request (Dec 2026): reassigning and recalling pieces is an order change too.
+  const canMove = manager || can("orders.edit");
 
   const { data, error, isLoading } = useQuery({ queryKey: ["vendor-book", id], queryFn: () => api.get<VendorBook>(`/vendors/${id}/book`) });
   const refresh = () => {
@@ -329,6 +333,7 @@ function VendorPage() {
                 </div>
               </dl>
             </Card>
+            <VendorPieces vendorId={v.id} vendorName={v.name} canMove={canMove} />
             {v.notes && (
               <Card title="Notes">
                 <p className="text-sm whitespace-pre-wrap">{v.notes}</p>
