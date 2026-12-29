@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Link2, MoreHorizontal, Pencil, Store, Undo2 } from "lucide-react";
+import { Ban, Link2, MoreHorizontal, Store, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, ConfirmDialog } from "@/components/ui";
 import { Button as ShadcnButton } from "@/components/ui/button";
@@ -80,7 +80,10 @@ export function ItemCard({
   const act = useItemAction(it, () => setAsk(null));
   const stage = (s: ItemStage) => act.mutate({ path: "stage", body: { stage: s } });
   const canChange = isCustom && editable && edit;
-  const menu = canChange && (it.vendorId || prev || manager);
+  // Change request (Dec 2026): vendor changes, recall and "back to sent" are for the whole order (the order's Vendor
+  // menu); an item steps back here only from received to in making.
+  const stepBack = !!prev && prev !== "BOOKED" && prev !== "SENT_TO_VENDOR";
+  const menu = canChange && (stepBack || manager);
 
   return (
     <li className={cn("space-y-4 py-6 first:pt-0", cancelled && "opacity-60")}>
@@ -98,19 +101,14 @@ export function ItemCard({
               <MoreHorizontal />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              {it.vendorId && (
-                <DropdownMenuItem onClick={() => setChanging(true)}>
-                  <Pencil /> Change vendor or due date
-                </DropdownMenuItem>
-              )}
-              {prev && (
-                <DropdownMenuItem onClick={() => (prev === "BOOKED" ? setAsk("take-back") : stage(prev))}>
-                  <Undo2 /> {prev === "BOOKED" ? "Take back from vendor" : `Back to ${ITEM_STAGE_LABEL[prev].toLowerCase()}`}
+              {stepBack && prev && (
+                <DropdownMenuItem onClick={() => stage(prev)}>
+                  <Undo2 /> {`Back to ${ITEM_STAGE_LABEL[prev].toLowerCase()}`}
                 </DropdownMenuItem>
               )}
               {manager && (
                 <>
-                  {(it.vendorId || prev) && <DropdownMenuSeparator />}
+                  {stepBack && <DropdownMenuSeparator />}
                   <DropdownMenuItem variant="destructive" onClick={() => setAsk("cancel")}>
                     <Ban /> Cancel item
                   </DropdownMenuItem>

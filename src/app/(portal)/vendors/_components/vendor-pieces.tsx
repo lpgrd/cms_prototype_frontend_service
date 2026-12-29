@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Change request (Dec 2026): the pieces with this vendor now, and moving them: reassign to another vendor or recall to
- * the shop, one or several at once. Either way the vendor's link stops working; the order's history keeps the move.
+ * Change request (Dec 2026): the orders with this vendor now, and moving whole orders: reassign to another vendor or
+ * recall to the shop, one or several orders at once (every piece of the order that is with this vendor). Either way the vendor's link stops working; the order's history keeps the move.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeft, Undo2 } from "lucide-react";
@@ -49,7 +49,12 @@ export function VendorPieces({ vendorId, vendorName, canMove }: { vendorId: stri
   const [reason, setReason] = useState("");
 
   const list = pieces.data ?? [];
-  const chosen = list.filter((p) => picked.has(p.id));
+  // One row per order: its pieces with this vendor, listed soonest due first.
+  const byOrder = new Map<string, VendorPiece[]>();
+  for (const p of list) byOrder.set(p.orderId, [...(byOrder.get(p.orderId) ?? []), p]);
+  const orders = [...byOrder.values()];
+  const chosen = list.filter((p) => picked.has(p.orderId));
+  const chosenOrders = orders.filter((g) => picked.has(g[0].orderId));
   const toggle = (id: string) =>
     setPicked((s) => {
       const n = new Set(s);
@@ -76,29 +81,29 @@ export function VendorPieces({ vendorId, vendorName, canMove }: { vendorId: stri
 
   const reassign = useMutation({
     mutationFn: () => api.post("/vendors/items/reassign", { itemIds: chosen.map((p) => p.id), vendorId: to, dueDate: due || null }),
-    onSuccess: () => done(`${chosen.length} piece(s) moved to ${vendors.data?.find((v) => v.id === to)?.name ?? "the vendor"}`),
+    onSuccess: () => done(`${chosenOrders.length} order(s) moved to ${vendors.data?.find((v) => v.id === to)?.name ?? "the vendor"}`),
   });
   const recall = useMutation({
     mutationFn: () => api.post("/vendors/items/recall", { itemIds: chosen.map((p) => p.id), reason: reason.trim() || null }),
-    onSuccess: () => done(`${chosen.length} piece(s) recalled to the shop`),
+    onSuccess: () => done(`${chosenOrders.length} order(s) recalled to the shop`),
   });
 
   const others = (vendors.data ?? [])
     .filter((v) => v.isActive && v.id !== vendorId)
     .map((v) => ({ value: v.id, label: v.speciality ? `${v.name} · ${v.speciality}` : v.name }));
-  const names = chosen.map((p) => `#${p.orderNo} item ${p.itemNo}`).join(", ");
+  const names = chosenOrders.map((g) => `#${g[0].orderNo} (${g.length} piece${g.length > 1 ? "s" : ""})`).join(", ");
 
   return (
     <Card
-      title={`Pieces with ${vendorName} now${list.length ? ` (${list.length})` : ""}`}
+      title={`Orders with ${vendorName} now${orders.length ? ` (${orders.length})` : ""}`}
       actions={
         canMove && chosen.length > 0 ? (
           <div className="flex gap-2">
             <Button size="sm" variant="secondary" onClick={() => open("reassign")}>
-              <ArrowRightLeft className="size-4" /> Reassign {chosen.length}
+              <ArrowRightLeft className="size-4" /> Reassign {chosenOrders.length}
             </Button>
             <Button size="sm" variant="secondary" onClick={() => open("recall")}>
-              <Undo2 className="size-4" /> Recall {chosen.length}
+              <Undo2 className="size-4" /> Recall {chosenOrders.length}
             </Button>
           </div>
         ) : undefined
@@ -109,56 +114,77 @@ export function VendorPieces({ vendorId, vendorName, canMove }: { vendorId: stri
       ) : pieces.error ? (
         <p className="text-sm text-destructive">{errorMessage(pieces.error)}</p>
       ) : !list.length ? (
-        <p className="text-sm text-muted-foreground">No pieces with this vendor right now.</p>
+        <p className="text-sm text-muted-foreground">No orders with this vendor right now.</p>
       ) : (
         <ul className="divide-y divide-border">
-          {list.map((p) => (
-            <li key={p.id} className="flex items-start gap-3 py-3">
-              {canMove && (
-                <input
-                  type="checkbox"
-                  className="mt-1 size-4 accent-primary"
-                  aria-label={`Select order ${p.orderNo} item ${p.itemNo}`}
-                  checked={picked.has(p.id)}
-                  onChange={() => toggle(p.id)}
-                />
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <Link href={`/orders/${p.orderId}`} className="font-medium hover:underline">
-                    #{p.orderNo} · Item {p.itemNo}
-                    {p.itemType ? ` (${p.itemType})` : ""}
-                  </Link>
-                  <Badge tone={p.stage === "IN_MAKING" ? "gold" : "neutral"}>{p.stage === "IN_MAKING" ? "In making" : "Sent"}</Badge>
-                  {p.priority && <Badge tone="danger">Priority</Badge>}
+          {orders.map((g) => {
+            const p = g[0];
+            const late = g.some((x) => x.overdue);
+            const due = g.map((x) => x.dueDate).filter((d): d is string => !!d)[0];
+            return (
+              <li key={p.orderId} className="flex items-start gap-3 py-3">
+                {canMove && (
+                  <input
+                    type="checkbox"
+                    className="mt-1 size-4 accent-primary"
+                    aria-label={`Select order ${p.orderNo}`}
+                    checked={picked.has(p.orderId)}
+                    onChange={() => toggle(p.orderId)}
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <Link href={`/orders/${p.orderId}`} className="font-medium hover:underline">
+                      Order #{p.orderNo}
+                    </Link>
+                    <span className="text-xs text-muted-foreground">
+                      {g.length} piece{g.length > 1 ? "s" : ""}
+                      {p.customerName ? ` · ${p.customerName}` : ""}
+                    </span>
+                    {g.some((x) => x.priority) && <Badge tone="danger">Priority</Badge>}
+                  </div>
+                  <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                    {g.map((x) => (
+                      <li key={x.id} className="flex flex-wrap items-center gap-1.5">
+                        <span>
+                          Item {x.itemNo}
+                          {x.itemType ? ` (${x.itemType})` : ""}
+                          {x.approxWeightG ? ` · ${x.approxWeightG} g` : ""}
+                        </span>
+                        <Badge tone={x.stage === "IN_MAKING" ? "gold" : "neutral"}>{x.stage === "IN_MAKING" ? "In making" : "Sent"}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className={cn("mt-1 text-xs", late ? "font-medium text-destructive" : "text-muted-foreground")}>
+                    {due ? `${late ? "Late: was due" : "Due"} ${fmtDate(due)}` : "No due date"}
+                  </p>
                 </div>
-                <p className="truncate text-xs text-muted-foreground">
-                  {[p.description, p.approxWeightG ? `${p.approxWeightG} g` : null, p.customerName].filter(Boolean).join(" · ") || "—"}
-                </p>
-                <p className={cn("text-xs", p.overdue ? "font-medium text-destructive" : "text-muted-foreground")}>
-                  {p.dueDate ? `${p.overdue ? "Late: was due" : "Due"} ${fmtDate(p.dueDate)}` : "No due date"}
-                </p>
-              </div>
-              {canMove && (
-                <div className="flex shrink-0 gap-1">
-                  <Button size="sm" variant="ghost" onClick={() => open("reassign", p.id)} aria-label="Reassign this piece">
-                    <ArrowRightLeft className="size-4" />
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => open("recall", p.id)} aria-label="Recall this piece">
-                    <Undo2 className="size-4" />
-                  </Button>
-                </div>
-              )}
-            </li>
-          ))}
+                {canMove && (
+                  <div className="flex shrink-0 gap-1">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => open("reassign", p.orderId)}
+                      aria-label={`Reassign order ${p.orderNo}`}
+                    >
+                      <ArrowRightLeft className="size-4" />
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => open("recall", p.orderId)} aria-label={`Recall order ${p.orderNo}`}>
+                      <Undo2 className="size-4" />
+                    </Button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
 
       <ConfirmDialog
         open={ask === "reassign"}
         onClose={() => setAsk(null)}
-        title={chosen.length > 1 ? `Reassign ${chosen.length} pieces` : "Reassign this piece"}
-        description={`${names}. They start again at "Sent to vendor" with the new vendor; ${vendorName}'s link stops working.`}
+        title={chosenOrders.length > 1 ? `Reassign ${chosenOrders.length} orders` : `Reassign order #${chosenOrders[0]?.[0].orderNo ?? ""}`}
+        description={`${names}. Every piece with ${vendorName} starts again at "Sent to vendor" with the new vendor; ${vendorName}'s link stops working.`}
         confirmLabel="Reassign"
         loading={reassign.isPending}
         disabled={!to}
@@ -178,8 +204,8 @@ export function VendorPieces({ vendorId, vendorName, canMove }: { vendorId: stri
       <ConfirmDialog
         open={ask === "recall"}
         onClose={() => setAsk(null)}
-        title={chosen.length > 1 ? `Recall ${chosen.length} pieces` : "Recall this piece"}
-        description={`${names}. They come back to the shop with no vendor ("Not sent"), even if already in making; ${vendorName}'s link stops working. Settle any metal given in the vendor book.`}
+        title={chosenOrders.length > 1 ? `Recall ${chosenOrders.length} orders` : `Recall order #${chosenOrders[0]?.[0].orderNo ?? ""}`}
+        description={`${names}. Every piece with ${vendorName} comes back to the shop with no vendor ("Not sent"), even if already in making; ${vendorName}'s link stops working. Settle any metal given in the vendor book.`}
         confirmLabel="Recall"
         loading={recall.isPending}
         onConfirm={() => recall.mutate()}

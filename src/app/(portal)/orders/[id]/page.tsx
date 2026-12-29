@@ -50,6 +50,7 @@ import { ItemCard } from "../_components/item-card";
 import { OrderDatesForm } from "../_components/order-dates";
 import { PhotoStrip } from "../_components/photos";
 import { VoiceNotes } from "../_components/voice";
+import { OrderVendorMove } from "../_components/order-vendor-move";
 import { orderKey, useOrder } from "../_components/use-order";
 import { type OrderAsk, OrderSteps, useOrderAction } from "../_components/order-steps";
 
@@ -138,11 +139,7 @@ function Order({ o }: { o: OrderDetail }) {
                 <Pencil aria-hidden /> Edit
               </Link>
             )}
-            {edit && !archived && o.type !== "ADVANCE" && (
-              <Link href={`/orders/${o.id}/edit?add=1`} className={linkButton}>
-                <Plus aria-hidden /> Add item
-              </Link>
-            )}
+            {edit && !archived && o.type === "CUSTOM" && <OrderVendorMove o={o} vendors={vendors.data ?? []} />}
             <a href={`/order-slip/${o.id}`} target="_blank" rel="noopener" className={linkButton}>
               <Printer aria-hidden /> Slip
             </a>
@@ -194,9 +191,18 @@ function Order({ o }: { o: OrderDetail }) {
         <div className="grid gap-x-12 gap-y-12 lg:grid-cols-3">
           <div className="space-y-12 lg:col-span-2">
             {o.type !== "ADVANCE" && (
-              <Card title={`Items (${live.length}${live.length !== items.length ? ` + ${items.length - live.length} cancelled` : ""})`}>
+              <Card
+                title={`Items (${live.length}${live.length !== items.length ? ` + ${items.length - live.length} cancelled` : ""})`}
+                actions={
+                  edit && !archived ? (
+                    <Link href={`/orders/${o.id}/edit?add=1`} className={linkButton}>
+                      <Plus aria-hidden /> Add item
+                    </Link>
+                  ) : undefined
+                }
+              >
                 {items.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No items yet.{edit && !archived ? " Use “Add item”." : ""}</p>
+                  <p className="text-sm text-muted-foreground">No items yet.</p>
                 ) : (
                   <ul className="divide-y divide-border">
                     {items.map((it) => (
